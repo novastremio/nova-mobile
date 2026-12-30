@@ -9,9 +9,8 @@ import '../../../shared/widgets/media_rail.dart';
 import '../top10_rail.dart';
 
 /// One home catalog row driven by a future: the geometry-matched rail
-/// skeleton while waiting, a title + message + retry row on error/empty
-/// (Top 10 rows only — other rows fail/empty silently), else the standard
-/// poster rail or the ranked Top 10 layout. Moved verbatim from
+/// skeleton while waiting, a title + message + retry row on error or enabled
+/// empty state, else the standard poster rail or ranked Top 10 layout. Moved from
 /// home_page.dart (Task 121-c).
 class AsyncMediaSection extends StatelessWidget {
   const AsyncMediaSection({
@@ -55,7 +54,7 @@ class AsyncMediaSection extends StatelessWidget {
           if (snapshot.hasError) {
             return _RailMessage(
               title: title,
-              message: NovaStrings.lookup(english, 'message119'),
+              message: NovaStrings.lookup(english, 'message594'),
               actionLabel: NovaStrings.lookup(english, 'message120'),
               onRetry: onRetry,
             );
@@ -64,8 +63,8 @@ class AsyncMediaSection extends StatelessWidget {
             if (!showEmptyState) return const SizedBox.shrink();
             return _RailMessage(
               title: title,
-              message: NovaStrings.lookup(english, 'message121'),
-              actionLabel: NovaStrings.lookup(english, 'message68'),
+              message: NovaStrings.lookup(english, 'message595'),
+              actionLabel: NovaStrings.lookup(english, 'message120'),
               onRetry: onRetry,
             );
           }

@@ -117,11 +117,13 @@ class IosChromePresentation {
     required this.selectedId,
     required this.tabs,
     required this.visible,
+    this.minimized = false,
     required this.locale,
     required this.rtl,
     required this.dark,
     required this.active,
     this.searchVisible = false,
+    this.compactSearchVisible = false,
     this.searchLabel = '',
     this.partyJoinVisible = false,
     this.partyJoinLabel = '',
@@ -132,11 +134,13 @@ class IosChromePresentation {
   final String selectedId;
   final List<IosChromeTab> tabs;
   final bool visible;
+  final bool minimized;
   final String locale;
   final bool rtl;
   final bool dark;
   final bool active;
   final bool searchVisible;
+  final bool compactSearchVisible;
   final String searchLabel;
   final bool partyJoinVisible;
   final String partyJoinLabel;
@@ -147,11 +151,13 @@ class IosChromePresentation {
         'selectedId': selectedId,
         'tabs': tabs.map((tab) => tab.toMap()).toList(growable: false),
         'visible': visible,
+        'minimized': minimized,
         'locale': locale,
         'rtl': rtl,
         'dark': dark,
         'active': active,
         'searchVisible': searchVisible,
+        'compactSearchVisible': compactSearchVisible,
         'searchLabel': searchLabel,
         'partyJoinVisible': partyJoinVisible,
         'partyJoinLabel': partyJoinLabel,
@@ -217,7 +223,9 @@ class IosChromeBridge {
                 if (tab.enabled) tab.id
             }
           : const {};
-      _searchVisible = state.visible && state.active && state.searchVisible;
+      _searchVisible = state.visible &&
+          state.active &&
+          (state.searchVisible || state.compactSearchVisible);
       _partyJoinVisible =
           state.visible && state.active && state.partyJoinVisible;
       _detailActions = state.active && state.detail != null

@@ -325,15 +325,17 @@ class _HomePageState extends State<HomePage> with NovaCatalogRefresh<HomePage> {
             ),
           ),
         ),
-      SliverToBoxAdapter(
-        child: AsyncMediaSection(
-          title: NovaStrings.lookup(english, 'message109'),
-          future: _recommendations!,
-          onTap: _open,
-          onRetry: () => setState(() => _load(app)),
-          english: english,
+      if (app.webSettings['tmdbEnabled'] != false)
+        SliverToBoxAdapter(
+          child: AsyncMediaSection(
+            title: NovaStrings.lookup(english, 'message109'),
+            future: _recommendations!,
+            onTap: _open,
+            onRetry: () => setState(() => _load(app)),
+            english: english,
+            showEmptyState: true,
+          ),
         ),
-      ),
       SliverToBoxAdapter(
         child: AsyncMediaSection(
           title: NovaStrings.lookup(english, 'message110'),
@@ -363,6 +365,7 @@ class _HomePageState extends State<HomePage> with NovaCatalogRefresh<HomePage> {
                 .then((items) => _visibleItems(app, items)),
           ),
           english: english,
+          showEmptyState: true,
         ),
       ),
       SliverToBoxAdapter(
@@ -379,6 +382,7 @@ class _HomePageState extends State<HomePage> with NovaCatalogRefresh<HomePage> {
                 .then((items) => _visibleItems(app, items)),
           ),
           english: english,
+          showEmptyState: true,
         ),
       ),
       SliverToBoxAdapter(
@@ -389,6 +393,7 @@ class _HomePageState extends State<HomePage> with NovaCatalogRefresh<HomePage> {
           onOpenSection: () => _openSection(const AnimePage()),
           onRetry: () => setState(() => _reloadAnime()),
           english: english,
+          showEmptyState: true,
         ),
       ),
       SliverToBoxAdapter(
@@ -399,6 +404,7 @@ class _HomePageState extends State<HomePage> with NovaCatalogRefresh<HomePage> {
           onOpenSection: () => _openSection(const AnimePage()),
           onRetry: () => setState(() => _reloadAnime()),
           english: english,
+          showEmptyState: true,
         ),
       ),
       // Build rows on demand. Flutter may mount the first child early to
@@ -429,6 +435,7 @@ class _HomePageState extends State<HomePage> with NovaCatalogRefresh<HomePage> {
               ),
             ),
             english: english,
+            showEmptyState: true,
           );
         },
       ),
@@ -446,6 +453,7 @@ class _HomePageState extends State<HomePage> with NovaCatalogRefresh<HomePage> {
                 .then((items) => _visibleItems(app, items)),
           ),
           english: english,
+          showEmptyState: true,
         ),
       ),
       SliverToBoxAdapter(
@@ -462,6 +470,7 @@ class _HomePageState extends State<HomePage> with NovaCatalogRefresh<HomePage> {
                 .then((items) => _visibleItems(app, items)),
           ),
           english: english,
+          showEmptyState: true,
         ),
       ),
       // Watchlist rails from the linked services — Trakt / Simkl

@@ -43,6 +43,7 @@ import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'dock_tab.dart';
 
@@ -264,6 +265,9 @@ class GlassDock extends StatefulWidget {
     required this.onTabSelected,
     this.languageCode,
     this.hidden = false,
+    this.minimized = false,
+    this.onSearch,
+    this.searchLabel = '',
     this.previewMode = false,
     this.style = NavigationBarStyle.classic,
     this.reduceMotion = false,
@@ -293,6 +297,15 @@ class GlassDock extends StatefulWidget {
   /// Effective hidden state (slide below screen + fade + ignore pointers +
   /// exclude semantics). Drive it from [GlassDockScrollHide] and/or routes.
   final bool hidden;
+
+  /// Shows the active destination and Search as two floating actions.
+  final bool minimized;
+
+  /// Search action shown in the minimized presentation.
+  final VoidCallback? onSearch;
+
+  /// Localized label for the minimized Search action.
+  final String searchLabel;
 
   /// Prevents activation and hides the sample from assistive technology when
   /// the dock is displayed as a non-interactive settings preview.
@@ -663,12 +676,114 @@ class _GlassDockState extends State<GlassDock> with TickerProviderStateMixin {
                   bottom: MediaQuery.paddingOf(context).bottom,
                 ),
                 child: Center(
-                  child: _buildDock(media, activeIndex, hasActive, arabic),
+                  child: AnimatedSwitcher(
+                    duration: _reduceMotion
+                        ? Duration.zero
+                        : const Duration(milliseconds: 220),
+                    switchInCurve: kDockEase,
+                    switchOutCurve: kDockEase,
+                    child: widget.minimized
+                        ? KeyedSubtree(
+                            key: const ValueKey('dock-minimized'),
+                            child: _buildMinimizedDock(
+                              media,
+                              activeIndex,
+                              hasActive,
+                              arabic,
+                            ),
+                          )
+                        : KeyedSubtree(
+                            key: const ValueKey('dock-expanded'),
+                            child: _buildDock(
+                              media,
+                              activeIndex,
+                              hasActive,
+                              arabic,
+                            ),
+                          ),
+                  ),
                 ),
               ),
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildMinimizedDock(
+    MediaQueryData media,
+    int activeIndex,
+    bool hasActive,
+    bool arabic,
+  ) {
+    final tab = hasActive ? widget.tabs[activeIndex] : null;
+    final tabLabel = tab?.label(arabic: arabic) ??
+        NovaStrings.lookup(!arabic, 'primaryNavigation');
+    final theme = Theme.of(context);
+    final opaque =
+        widget.reduceTransparency || MediaQuery.highContrastOf(context);
+    final horizontalInsets = math.max(24.0, media.padding.horizontal + 16);
+    final width = math.max(0.0, media.size.width - horizontalInsets).toDouble();
+
+    Widget action({
+      required String label,
+      required IconData icon,
+      required VoidCallback onPressed,
+      bool selected = false,
+    }) =>
+        SizedBox(
+          width: 52,
+          height: 52,
+          child: Tooltip(
+            message: label,
+            excludeFromSemantics: true,
+            child: Material(
+              color: theme.colorScheme.surfaceContainerHigh
+                  .withValues(alpha: opaque ? 1 : .96),
+              shape: CircleBorder(
+                side: BorderSide(color: theme.colorScheme.outlineVariant),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Semantics(
+                button: true,
+                selected: selected,
+                label: label,
+                child: IconButton(
+                  onPressed: onPressed,
+                  icon: Icon(icon, size: 23),
+                  color: selected
+                      ? theme.colorScheme.primary
+                      : theme.colorScheme.onSurface,
+                  tooltip: label,
+                ),
+              ),
+            ),
+          ),
+        );
+
+    return SizedBox(
+      width: width,
+      height: 56,
+      child: Row(
+        mainAxisAlignment: widget.onSearch == null
+            ? MainAxisAlignment.start
+            : MainAxisAlignment.spaceBetween,
+        children: [
+          if (tab != null)
+            action(
+              label: tabLabel,
+              icon: tab.iconFilled,
+              selected: true,
+              onPressed: () => widget.onTabSelected(tab),
+            ),
+          if (widget.onSearch != null)
+            action(
+              label: widget.searchLabel,
+              icon: LucideIcons.search,
+              onPressed: widget.onSearch!,
+            ),
+        ],
       ),
     );
   }

@@ -111,6 +111,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   int _selected = 0;
   final Set<int> _visited = {0};
   bool _chromeVisible = true;
+  bool _chromeMinimized = false;
   bool _checkingGate = false;
   bool _changingTab = false;
   double _scrollDelta = 0;
@@ -188,7 +189,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     };
     _iosChrome.onActionIntent = (id, _) {
       if (id == 'search' &&
-          _selected == 0 &&
+          _selected != 2 &&
           _chromeVisible &&
           shellRouteVisible.value) {
         unawaited(_openSearch());
@@ -236,7 +237,9 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       rtl: !app.english,
       dark: Theme.of(context).brightness == Brightness.dark,
       active: _appActive,
+      minimized: _chromeMinimized,
       searchVisible: _selected == 0 && shellVisible && detail == null,
+      compactSearchVisible: _selected != 2 && shellVisible && detail == null,
       searchLabel: app.tr('message679'),
       partyJoinVisible:
           _selected == 0 && shellVisible && detail == null && !app.kidsSession,
@@ -293,7 +296,13 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
   Future<void> _selectTab(int index) async {
     if (index == _selected) {
-      if (!_chromeVisible) setState(() => _chromeVisible = true);
+      if (!_chromeVisible || _chromeMinimized) {
+        setState(() {
+          _chromeVisible = true;
+          _chromeMinimized = false;
+          _scrollDelta = 0;
+        });
+      }
       return;
     }
     if (_changingTab) return;
@@ -310,6 +319,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         _selected = index;
         _visited.add(index);
         _chromeVisible = true;
+        _chromeMinimized = false;
         _scrollDelta = 0;
         if ((index == 0) != _homePage.active) {
           _homePage = HomePage(active: index == 0);
@@ -327,27 +337,26 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       return false;
     }
     final app = context.read<AppState>();
-    if (_selected == 2 ||
-        app.webSettings['dockAutoHide'] == false ||
+    if (app.webSettings['dockAutoHide'] == false ||
         usesTabletNavigation(MediaQuery.sizeOf(context).width,
             iosPhone: _iosPhone) ||
         MediaQuery.accessibleNavigationOf(context)) {
-      if (!_chromeVisible) setState(() => _chromeVisible = true);
+      if (_chromeMinimized) setState(() => _chromeMinimized = false);
       return false;
     }
     if (event.metrics.pixels <= event.metrics.minScrollExtent + 24) {
       _scrollDelta = 0;
-      if (!_chromeVisible) setState(() => _chromeVisible = true);
+      if (_chromeMinimized) setState(() => _chromeMinimized = false);
       return false;
     }
     final delta = event.scrollDelta ?? 0;
     _scrollDelta =
         delta.sign == _scrollDelta.sign ? _scrollDelta + delta : delta;
-    if (_scrollDelta >= 40 && _chromeVisible) {
-      setState(() => _chromeVisible = false);
+    if (_scrollDelta >= 40 && !_chromeMinimized) {
+      setState(() => _chromeMinimized = true);
       _scrollDelta = 0;
-    } else if (_scrollDelta <= -16 && !_chromeVisible) {
-      setState(() => _chromeVisible = true);
+    } else if (_scrollDelta <= -16 && _chromeMinimized) {
+      setState(() => _chromeMinimized = false);
       _scrollDelta = 0;
     }
     return false;
@@ -449,7 +458,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                           opacity: _chromeVisible ? 1 : 0,
                           duration: duration,
                           child: Row(mainAxisSize: MainAxisSize.min, children: [
-                            if (!kidsSession) ...[
+                            if (_selected == 0 && !kidsSession) ...[
                               GlassSearchButton(
                                   key: const ValueKey('home-party-join-button'),
                                   tooltip: app.tr('partyJoinShortcut'),
@@ -475,6 +484,9 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                       languageCode: english ? 'en' : 'ar',
                       style: navigationBarStyle,
                       hidden: !_chromeVisible,
+                      minimized: _chromeMinimized,
+                      onSearch: _selected == 2 ? null : _openSearch,
+                      searchLabel: app.tr('message679'),
                       reduceMotion: reduce,
                       reduceTransparency: reduceTransparency)),
           ])),

@@ -133,6 +133,8 @@ private final class NovaChromeOverlay: UIView, UITabBarDelegate {
     private let bar = UITabBar()
     private let searchButton = UIButton(type: .system)
     private let partyJoinButton = UIButton(type: .system)
+    private let compactTabButton = UIButton(type: .system)
+    private let compactSearchButton = UIButton(type: .system)
     private let detailBackButton = UIButton(type: .system)
     private let detailShareButton = UIButton(type: .system)
     private let detailMoreButton = UIButton(type: .system)
@@ -178,6 +180,31 @@ private final class NovaChromeOverlay: UIView, UITabBarDelegate {
             partyJoinButton.trailingAnchor.constraint(equalTo: searchButton.leadingAnchor, constant: -8)
         ])
         for (button, symbol, identifier) in [
+            (compactTabButton, "house", "dock.currentTab"),
+            (compactSearchButton, "magnifyingglass", "dock.search")
+        ] {
+            if #available(iOS 26.0, *) {
+                var configuration = UIButton.Configuration.glass()
+                configuration.image = UIImage(systemName: symbol)
+                button.configuration = configuration
+            }
+            button.accessibilityIdentifier = identifier
+            button.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(button)
+        }
+        NSLayoutConstraint.activate([
+            compactTabButton.widthAnchor.constraint(equalToConstant: 52),
+            compactTabButton.heightAnchor.constraint(equalToConstant: 52),
+            compactTabButton.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor, constant: 20),
+            compactTabButton.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor, constant: -12),
+            compactSearchButton.widthAnchor.constraint(equalToConstant: 52),
+            compactSearchButton.heightAnchor.constraint(equalToConstant: 52),
+            compactSearchButton.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor, constant: -20),
+            compactSearchButton.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor, constant: -12)
+        ])
+        compactTabButton.addTarget(self, action: #selector(compactTabTapped), for: .touchUpInside)
+        compactSearchButton.addTarget(self, action: #selector(searchTapped), for: .touchUpInside)
+        for (button, symbol, identifier) in [
             (detailBackButton, "chevron.backward", "detail.back"),
             (detailShareButton, "square.and.arrow.up", "detail.share"),
             (detailMoreButton, "ellipsis", "detail.more")
@@ -222,7 +249,12 @@ private final class NovaChromeOverlay: UIView, UITabBarDelegate {
                 return button.hitTest(local, with: event)
             }
         }
-        for button in [searchButton, partyJoinButton] {
+        for button in [
+            searchButton,
+            partyJoinButton,
+            compactTabButton,
+            compactSearchButton
+        ] {
             if !button.isHidden, button.frame.contains(point) {
                 return button.hitTest(convert(point, to: button), with: event)
             }
@@ -242,7 +274,9 @@ private final class NovaChromeOverlay: UIView, UITabBarDelegate {
               let rtl = state["rtl"] as? Bool,
               let dark = state["dark"] as? Bool,
               let visible = state["visible"] as? Bool,
+              let minimized = state["minimized"] as? Bool,
               let searchVisible = state["searchVisible"] as? Bool,
+              let compactSearchVisible = state["compactSearchVisible"] as? Bool,
               let searchLabel = state["searchLabel"] as? String,
               let active = state["active"] as? Bool else { return }
         revision = nextRevision
@@ -253,6 +287,8 @@ private final class NovaChromeOverlay: UIView, UITabBarDelegate {
         bar.semanticContentAttribute = semanticContentAttribute
         searchButton.semanticContentAttribute = semanticContentAttribute
         partyJoinButton.semanticContentAttribute = semanticContentAttribute
+        compactTabButton.semanticContentAttribute = semanticContentAttribute
+        compactSearchButton.semanticContentAttribute = semanticContentAttribute
         bar.overrideUserInterfaceStyle = dark ? .dark : .light
         let entries = tabs.compactMap { tab -> (String, UITabBarItem)? in
             guard let id = tab["id"] as? String,
@@ -273,13 +309,37 @@ private final class NovaChromeOverlay: UIView, UITabBarDelegate {
         ids = entries.map { $0.0 }
         bar.setItems(entries.map { $0.1 }, animated: false)
         bar.selectedItem = bar.items?[safe: ids.firstIndex(of: selected)]
-        bar.isHidden = !visible || !active
+        bar.isHidden = !visible || !active || minimized
         searchButton.isHidden = !visible || !active || !searchVisible
         searchButton.accessibilityLabel = searchLabel
         searchButton.overrideUserInterfaceStyle = dark ? .dark : .light
         partyJoinButton.isHidden = !visible || !active || !(state["partyJoinVisible"] as? Bool ?? false)
         partyJoinButton.accessibilityLabel = state["partyJoinLabel"] as? String ?? ""
         partyJoinButton.overrideUserInterfaceStyle = dark ? .dark : .light
+        let compactVisible = visible && active && minimized
+        compactTabButton.isHidden = !compactVisible
+        compactTabButton.overrideUserInterfaceStyle = dark ? .dark : .light
+        compactSearchButton.isHidden = !compactVisible || !compactSearchVisible
+        compactSearchButton.accessibilityLabel = searchLabel
+        compactSearchButton.overrideUserInterfaceStyle = dark ? .dark : .light
+        if let selectedTab = tabs.first(where: { ($0["id"] as? String) == selected }),
+           let title = selectedTab["label"] as? String {
+            compactTabButton.accessibilityLabel = title
+            let symbol: String
+            switch selected {
+            case "home": symbol = "house.fill"
+            case "anime": symbol = "sparkles"
+            case "kids": symbol = "figure.child"
+            case "library": symbol = "books.vertical.fill"
+            case "settings": symbol = "gearshape.fill"
+            default: symbol = "square.grid.2x2"
+            }
+            if #available(iOS 26.0, *) {
+                var configuration = UIButton.Configuration.glass()
+                configuration.image = UIImage(systemName: symbol)
+                compactTabButton.configuration = configuration
+            }
+        }
         let detail = state["detail"] as? [String: Any]
         let detailVisible = active
             && detail?["backLabel"] is String
@@ -330,6 +390,10 @@ private final class NovaChromeOverlay: UIView, UITabBarDelegate {
 
     @objc private func searchTapped() {
         onAction?("search", revision)
+    }
+
+    @objc private func compactTabTapped() {
+        onIntent?(confirmedId, revision)
     }
 
     @objc private func partyJoinTapped() {
