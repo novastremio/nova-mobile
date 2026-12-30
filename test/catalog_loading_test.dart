@@ -14,6 +14,7 @@ import 'package:nova_mobile/features/catalog/catalog_browser_page.dart';
 import 'package:nova_mobile/features/home/home_page.dart';
 import 'package:nova_mobile/features/home/widgets/async_media_section.dart';
 import 'package:nova_mobile/features/home/widgets/continue_watching_rail.dart';
+import 'package:nova_mobile/l10n/nova_strings.dart';
 
 const _quickFilm = MediaItem(id: 'quick', type: 'movie', name: 'Quick Film');
 const _lateFilm = MediaItem(id: 'late', type: 'movie', name: 'Late Film');
@@ -178,6 +179,11 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(catalog.topTenRequests, initial + 1);
+    await tester.scrollUntilVisible(
+      find.text(NovaStrings.lookup(true, 'message110')),
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
     final topTen = tester
         .widgetList<AsyncMediaSection>(find.byType(AsyncMediaSection))
         .firstWhere((section) => section.numbered);
