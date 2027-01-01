@@ -13,6 +13,7 @@ import 'package:nova_mobile/core/models/media_item.dart';
 import 'package:nova_mobile/core/state/app_state.dart';
 import 'package:nova_mobile/features/kids/kids_page.dart';
 import 'package:nova_mobile/features/library/library_page.dart';
+import 'package:nova_mobile/shared/widgets/poster_card.dart';
 import 'package:nova_mobile/features/shell/glass_dock.dart';
 import 'package:nova_mobile/features/shell/noor_dock_tabs.dart';
 import 'package:nova_mobile/features/shell/nova_browse_widgets.dart';
@@ -180,6 +181,107 @@ void main() {
         greaterThan(tester.getCenter(find.byIcon(LucideIcons.settings)).dx));
     expect(find.text('الرئيسية'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('expanded Library dock keeps Search beside the five tabs',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(
+        home: MediaQuery(
+            data: const MediaQueryData(
+                size: Size(320, 844),
+                textScaler: TextScaler.linear(2),
+                disableAnimations: true),
+            child: Scaffold(
+                body: Align(
+                    alignment: Alignment.bottomCenter,
+                    child: GlassDock(
+                      tabs: noorDockTabsFor(rtl: false),
+                      activeId: 'library',
+                      onTabSelected: (_) {},
+                      onSearch: () {},
+                      searchLabel: 'Search',
+                      showSearchExpanded: true,
+                      reduceMotion: true,
+                    ))))));
+    await tester.pump();
+    expect(find.byIcon(LucideIcons.search), findsOneWidget);
+    expect(find.byKey(const ValueKey('dock-tab-library')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(MaterialApp(
+        home: Directionality(
+            textDirection: TextDirection.rtl,
+            child: MediaQuery(
+                data: const MediaQueryData(
+                    size: Size(320, 844),
+                    textScaler: TextScaler.linear(2),
+                    disableAnimations: true),
+                child: Scaffold(
+                    body: Align(
+                        alignment: Alignment.bottomCenter,
+                        child: GlassDock(
+                          tabs: noorDockTabsFor(rtl: true),
+                          activeId: 'library',
+                          onTabSelected: (_) {},
+                          onSearch: () {},
+                          searchLabel: 'بحث',
+                          showSearchExpanded: true,
+                          reduceMotion: true,
+                        )))))));
+    await tester.pump();
+    expect(
+      tester.getCenter(find.byIcon(LucideIcons.search)).dx,
+      lessThan(
+          tester.getCenter(find.byKey(const ValueKey('dock-tab-library'))).dx),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Library pins its compact header and uses a poster grid',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final api = NoorApi();
+    final app = AppState(api, _SearchRepository(api))..english = true;
+    app.watchlist = [
+      for (var i = 0; i < 9; i++)
+        MediaItem(id: 'item-$i', type: 'movie', name: 'Film $i'),
+    ];
+    await tester.pumpWidget(ChangeNotifierProvider<AppState>.value(
+        value: app,
+        child: MaterialApp(home: const Scaffold(body: LibraryPage()))));
+    await tester.pump();
+    expect(find.byType(SliverAppBar), findsOneWidget);
+    expect(find.byType(SegmentedButton<int>), findsOneWidget);
+    expect(find.byType(PopupMenuButton<String>), findsOneWidget);
+    expect(find.byType(PosterCard), findsNWidgets(9));
+    final grid = tester.widget<SliverGrid>(find.byType(SliverGrid));
+    expect(
+      (grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount)
+          .crossAxisCount,
+      3,
+    );
+    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.ancestor(
+      of: find.text('Title'),
+      matching: find.byType(CheckedPopupMenuItem<String>),
+    ));
+    await tester.pump();
+    expect(app.webSettings['librarySort'], 'title');
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -520));
+    await tester.pump();
+    expect(find.text('My library'), findsOneWidget);
+    expect(find.byType(SegmentedButton<int>), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    app.dispose();
   });
 
   testWidgets(

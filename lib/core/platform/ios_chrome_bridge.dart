@@ -124,6 +124,7 @@ class IosChromePresentation {
     required this.active,
     this.searchVisible = false,
     this.compactSearchVisible = false,
+    this.expandedSearchVisible = false,
     this.searchLabel = '',
     this.partyJoinVisible = false,
     this.partyJoinLabel = '',
@@ -141,6 +142,7 @@ class IosChromePresentation {
   final bool active;
   final bool searchVisible;
   final bool compactSearchVisible;
+  final bool expandedSearchVisible;
   final String searchLabel;
   final bool partyJoinVisible;
   final String partyJoinLabel;
@@ -158,6 +160,7 @@ class IosChromePresentation {
         'active': active,
         'searchVisible': searchVisible,
         'compactSearchVisible': compactSearchVisible,
+        'expandedSearchVisible': expandedSearchVisible,
         'searchLabel': searchLabel,
         'partyJoinVisible': partyJoinVisible,
         'partyJoinLabel': partyJoinLabel,

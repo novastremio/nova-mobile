@@ -240,6 +240,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       minimized: _chromeMinimized,
       searchVisible: _selected == 0 && shellVisible && detail == null,
       compactSearchVisible: _selected != 2 && shellVisible && detail == null,
+      expandedSearchVisible: _selected == 3 && shellVisible && detail == null,
       searchLabel: app.tr('message679'),
       partyJoinVisible:
           _selected == 0 && shellVisible && detail == null && !app.kidsSession,
@@ -487,6 +488,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                       minimized: _chromeMinimized,
                       onSearch: _selected == 2 ? null : _openSearch,
                       searchLabel: app.tr('message679'),
+                      showSearchExpanded: _selected == 3,
                       reduceMotion: reduce,
                       reduceTransparency: reduceTransparency)),
           ])),

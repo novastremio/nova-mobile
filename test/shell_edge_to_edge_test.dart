@@ -12,6 +12,7 @@
 // offline fake (instant empty results) so no network access is needed.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
 import 'package:nova_mobile/core/api/noor_api.dart';
@@ -27,6 +28,7 @@ import 'package:nova_mobile/features/kids/kids_page.dart';
 import 'package:nova_mobile/features/library/library_page.dart';
 import 'package:nova_mobile/features/settings/settings_page.dart';
 import 'package:nova_mobile/features/shell/main_shell.dart';
+import 'package:nova_mobile/features/shell/glass_dock.dart';
 
 /// Offline, instant repository: every catalog source resolves empty so the
 /// shell can be pumped deterministically without network access.
@@ -73,6 +75,10 @@ class _FakeCatalogRepository extends CatalogRepository {
 Widget _harness({double safeTop = 44}) {
   final api = NoorApi();
   final app = AppState(api, _FakeCatalogRepository(api));
+  app.watchlist = [
+    for (var i = 0; i < 18; i++)
+      MediaItem(id: 'library-$i', type: 'movie', name: 'Library title $i'),
+  ];
   return ChangeNotifierProvider<AppState>.value(
     value: app,
     child: MaterialApp(
@@ -176,6 +182,35 @@ void main() {
     expect(tester.getTopLeft(find.byType(LibraryPage)).dy, 44);
     expect(find.byType(AnimePage, skipOffstage: false), findsNothing);
     expect(find.byType(KidsPage, skipOffstage: false), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    final libraryScroll = find.descendant(
+      of: find.byType(LibraryPage),
+      matching: find.byType(CustomScrollView),
+    );
+    expect(tester.widget<GlassDock>(find.byType(GlassDock)).minimized, isFalse);
+    expect(
+      find.descendant(
+        of: find.byType(GlassDock),
+        matching: find.byIcon(LucideIcons.search),
+      ),
+      findsOneWidget,
+      reason: 'Library keeps Search beside its expanded dock',
+    );
+    await tester.drag(libraryScroll, const Offset(0, -520));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.widget<GlassDock>(find.byType(GlassDock)).minimized, isTrue);
+    expect(
+      find.descendant(
+        of: find.byType(GlassDock),
+        matching: find.byIcon(LucideIcons.search),
+      ),
+      findsWidgets,
+      reason: 'Search remains visible in the minimized Library dock',
+    );
+    await tester.drag(libraryScroll, const Offset(0, 220));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.widget<GlassDock>(find.byType(GlassDock)).minimized, isFalse);
     expect(tester.takeException(), isNull);
   });
 }

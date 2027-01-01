@@ -141,6 +141,7 @@ private final class NovaChromeOverlay: UIView, UITabBarDelegate {
     private var confirmedId = ""
     private var revision = -1
     private var ids: [String] = []
+    private var expandedSearchVisible = false
     private var onIntent: ((String, Int) -> Void)?
     private var onAction: ((String, Int) -> Void)?
 
@@ -239,7 +240,15 @@ private final class NovaChromeOverlay: UIView, UITabBarDelegate {
     override func layoutSubviews() {
         super.layoutSubviews()
         let height = bar.sizeThatFits(CGSize(width: bounds.width, height: 0)).height
-        bar.frame = CGRect(x: 0, y: bounds.height - height, width: bounds.width, height: height)
+        let reservedSearchWidth: CGFloat = expandedSearchVisible ? 68 : 0
+        let rightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
+        let barX = rightToLeft ? reservedSearchWidth : 0
+        bar.frame = CGRect(
+            x: barX,
+            y: bounds.height - height,
+            width: max(0, bounds.width - reservedSearchWidth),
+            height: height
+        )
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
@@ -275,12 +284,15 @@ private final class NovaChromeOverlay: UIView, UITabBarDelegate {
               let dark = state["dark"] as? Bool,
               let visible = state["visible"] as? Bool,
               let minimized = state["minimized"] as? Bool,
+              let expandedSearchVisible = state["expandedSearchVisible"] as? Bool,
               let searchVisible = state["searchVisible"] as? Bool,
               let compactSearchVisible = state["compactSearchVisible"] as? Bool,
               let searchLabel = state["searchLabel"] as? String,
               let active = state["active"] as? Bool else { return }
         revision = nextRevision
         confirmedId = selected
+        self.expandedSearchVisible = expandedSearchVisible && selected == "library"
+        setNeedsLayout()
         self.onIntent = onSelect
         self.onAction = onAction
         semanticContentAttribute = rtl ? .forceRightToLeft : .forceLeftToRight
@@ -319,7 +331,9 @@ private final class NovaChromeOverlay: UIView, UITabBarDelegate {
         let compactVisible = visible && active && minimized
         compactTabButton.isHidden = !compactVisible
         compactTabButton.overrideUserInterfaceStyle = dark ? .dark : .light
-        compactSearchButton.isHidden = !compactVisible || !compactSearchVisible
+        let expandedSearch = visible && active && !minimized && self.expandedSearchVisible
+        compactSearchButton.isHidden =
+            !(compactVisible && compactSearchVisible) && !expandedSearch
         compactSearchButton.accessibilityLabel = searchLabel
         compactSearchButton.overrideUserInterfaceStyle = dark ? .dark : .light
         if let selectedTab = tabs.first(where: { ($0["id"] as? String) == selected }),

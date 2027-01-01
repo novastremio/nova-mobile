@@ -61,8 +61,24 @@ void main() {
     expect(snapshot?['selectedId'], 'home');
     expect((snapshot?['tabs'] as List).single['label'], 'Home');
     expect(snapshot?['searchVisible'], isFalse);
+    expect(snapshot?['expandedSearchVisible'], isFalse);
     await bridge.dispose();
     expect(methods, ['getCapabilities', 'setPresentation', 'dispose']);
+  });
+
+  test('Library can request the separate expanded Search control', () {
+    const state = IosChromePresentation(
+      revision: 7,
+      selectedId: 'library',
+      tabs: [IosChromeTab(id: 'library', label: 'المكتبة')],
+      visible: true,
+      locale: 'ar',
+      rtl: true,
+      dark: true,
+      active: true,
+      expandedSearchVisible: true,
+    );
+    expect(state.toMap()['expandedSearchVisible'], isTrue);
   });
 
   test('missing native channel falls back safely', () async {
@@ -506,6 +522,7 @@ void main() {
       'active',
       'searchVisible',
       'compactSearchVisible',
+      'expandedSearchVisible',
       'searchLabel',
       'partyJoinVisible',
       'partyJoinLabel',
