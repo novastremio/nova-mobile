@@ -268,7 +268,7 @@ private final class NovaChromeOverlay: UIView, UITabBarDelegate {
         compactSearchButton.frame = CGRect(
             x: searchX,
             y: expandedSearchVisible
-                ? bar.midY - compactSide / 2
+                ? bar.frame.midY - compactSide / 2
                 : safeFrame.maxY - 12 - compactSide,
             width: compactSide,
             height: compactSide
