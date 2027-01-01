@@ -814,176 +814,180 @@ class _GlassDockState extends State<GlassDock> with TickerProviderStateMixin {
         mainAxisSize: MainAxisSize.min,
         textDirection: Directionality.of(context),
         children: [
-          ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: dockWidth),
-            child: SizedBox(
-              width: dockWidth,
-              height: sizing.barHeight,
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final trackW = _clampD(
-                    constraints.maxWidth - 2 * sizing.horizontalPadding,
-                    0,
-                    constraints.maxWidth,
-                  );
-                  final slotW =
-                      widget.tabs.isEmpty ? 0.0 : trackW / widget.tabs.length;
-                  // First measure: seed the pill without animation — the Flutter
-                  // equivalent of the web's `data-ready` first-paint gate (and the
-                  // reason the DOM ResizeObserver choreography was dropped).
-                  if (!_measured && slotW > 0 && widget.tabs.isNotEmpty) {
-                    _measured = true;
-                    _frac = _resolvedActiveSlot.toDouble();
-                    _scale = 1;
-                  }
-                  _pad = sizing.horizontalPadding;
-                  _trackW = trackW;
-                  _slotW = slotW;
+          Flexible(
+            fit: FlexFit.loose,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: dockWidth),
+              child: SizedBox(
+                height: sizing.barHeight,
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final trackW = _clampD(
+                      constraints.maxWidth - 2 * sizing.horizontalPadding,
+                      0,
+                      constraints.maxWidth,
+                    );
+                    final slotW =
+                        widget.tabs.isEmpty ? 0.0 : trackW / widget.tabs.length;
+                    // First measure: seed the pill without animation — the Flutter
+                    // equivalent of the web's `data-ready` first-paint gate (and the
+                    // reason the DOM ResizeObserver choreography was dropped).
+                    if (!_measured && slotW > 0 && widget.tabs.isNotEmpty) {
+                      _measured = true;
+                      _frac = _resolvedActiveSlot.toDouble();
+                      _scale = 1;
+                    }
+                    _pad = sizing.horizontalPadding;
+                    _trackW = trackW;
+                    _slotW = slotW;
 
-                  return Listener(
-                    behavior: HitTestBehavior.opaque,
-                    onPointerDown: _onPointerDown,
-                    onPointerMove: _onPointerMove,
-                    onPointerUp: _onPointerUp,
-                    onPointerCancel: _onPointerCancel,
-                    child: DecoratedBox(
-                      // 1px white/15 ring painted above the clipped glass + the
-                      // old back-pill soft shadow (Task 120 recipe swap).
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(_kStadiumRadius),
-                        border: Border.all(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .outlineVariant
-                                .withValues(alpha: .65)),
-                        boxShadow: [
-                          BoxShadow(
-                            color: NovaColors.ink.withValues(alpha: .35),
-                            blurRadius: 14,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(_kStadiumRadius),
-                        child: Stack(
-                          children: [
-                            // Glass backdrop — Task 136 (perf): the LIVE
-                            // BackdropFilter used to re-blur everything behind
-                            // the dock on EVERY frame the content changed (any
-                            // scroll/rail drag before the auto-hide kicks in),
-                            // which is brutal on low-end GPUs. The dock now
-                            // wears the same recipe as a static fill — the 1px
-                            // white/15 ring and the drop shadow above are
-                            // unchanged; the fill reads a touch darker to
-                            // compensate for the lost blur diffusion.
-                            Positioned.fill(
-                              child: ColoredBox(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .surfaceContainerHigh
-                                    .withValues(
-                                        alpha: widget.reduceTransparency
-                                            ? 1
-                                            : .96),
-                              ),
+                    return Listener(
+                      behavior: HitTestBehavior.opaque,
+                      onPointerDown: _onPointerDown,
+                      onPointerMove: _onPointerMove,
+                      onPointerUp: _onPointerUp,
+                      onPointerCancel: _onPointerCancel,
+                      child: DecoratedBox(
+                        // 1px white/15 ring painted above the clipped glass + the
+                        // old back-pill soft shadow (Task 120 recipe swap).
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(_kStadiumRadius),
+                          border: Border.all(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .outlineVariant
+                                  .withValues(alpha: .65)),
+                          boxShadow: [
+                            BoxShadow(
+                              color: NovaColors.ink.withValues(alpha: .35),
+                              blurRadius: 14,
+                              offset: const Offset(0, 4),
                             ),
-                            // Track: pill BEHIND equal-flex tabs (web .dock-track).
-                            Center(
-                              child: Padding(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: sizing.horizontalPadding,
+                          ],
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(_kStadiumRadius),
+                          child: Stack(
+                            children: [
+                              // Glass backdrop — Task 136 (perf): the LIVE
+                              // BackdropFilter used to re-blur everything behind
+                              // the dock on EVERY frame the content changed (any
+                              // scroll/rail drag before the auto-hide kicks in),
+                              // which is brutal on low-end GPUs. The dock now
+                              // wears the same recipe as a static fill — the 1px
+                              // white/15 ring and the drop shadow above are
+                              // unchanged; the fill reads a touch darker to
+                              // compensate for the lost blur diffusion.
+                              Positioned.fill(
+                                child: ColoredBox(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .surfaceContainerHigh
+                                      .withValues(
+                                          alpha: widget.reduceTransparency
+                                              ? 1
+                                              : .96),
                                 ),
-                                child: SizedBox(
-                                  width: trackW > 0 ? trackW : null,
-                                  height: sizing.tabHeight,
-                                  child: Stack(
-                                    children: [
-                                      if (slotW > 0)
-                                        PositionedDirectional(
-                                          start: 0, // web inset-inline-start: 0
-                                          top: 0,
-                                          width: slotW,
-                                          height: sizing.tabHeight,
-                                          child: ExcludeSemantics(
-                                            child: AnimatedOpacity(
-                                              opacity: _measured ? 1 : 0,
-                                              duration: _reduceMotion
-                                                  ? Duration.zero
-                                                  : _kReadyFadeDuration,
-                                              child: Transform(
-                                                // Grow + translation in ONE
-                                                // transform, composed around the
-                                                // pill center (never a wrapper
-                                                // ScaleTransition).
-                                                alignment: Alignment.center,
-                                                transformHitTests: false,
-                                                transform: Matrix4.identity()
-                                                  ..translateByDouble(
-                                                    _frac * slotW * _dirSign,
-                                                    0,
-                                                    0,
-                                                    1,
-                                                  )
-                                                  ..scaleByDouble(
-                                                      _scale, _scale, 1, 1),
-                                                child: DecoratedBox(
-                                                  decoration: BoxDecoration(
-                                                    color: Theme.of(context)
-                                                        .colorScheme
-                                                        .primaryContainer,
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                      _kStadiumRadius,
+                              ),
+                              // Track: pill BEHIND equal-flex tabs (web .dock-track).
+                              Center(
+                                child: Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: sizing.horizontalPadding,
+                                  ),
+                                  child: SizedBox(
+                                    width: trackW > 0 ? trackW : null,
+                                    height: sizing.tabHeight,
+                                    child: Stack(
+                                      children: [
+                                        if (slotW > 0)
+                                          PositionedDirectional(
+                                            start:
+                                                0, // web inset-inline-start: 0
+                                            top: 0,
+                                            width: slotW,
+                                            height: sizing.tabHeight,
+                                            child: ExcludeSemantics(
+                                              child: AnimatedOpacity(
+                                                opacity: _measured ? 1 : 0,
+                                                duration: _reduceMotion
+                                                    ? Duration.zero
+                                                    : _kReadyFadeDuration,
+                                                child: Transform(
+                                                  // Grow + translation in ONE
+                                                  // transform, composed around the
+                                                  // pill center (never a wrapper
+                                                  // ScaleTransition).
+                                                  alignment: Alignment.center,
+                                                  transformHitTests: false,
+                                                  transform: Matrix4.identity()
+                                                    ..translateByDouble(
+                                                      _frac * slotW * _dirSign,
+                                                      0,
+                                                      0,
+                                                      1,
+                                                    )
+                                                    ..scaleByDouble(
+                                                        _scale, _scale, 1, 1),
+                                                  child: DecoratedBox(
+                                                    decoration: BoxDecoration(
+                                                      color: Theme.of(context)
+                                                          .colorScheme
+                                                          .primaryContainer,
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                        _kStadiumRadius,
+                                                      ),
                                                     ),
                                                   ),
                                                 ),
                                               ),
                                             ),
                                           ),
-                                        ),
-                                      Row(
-                                        children: [
-                                          for (var i = 0;
-                                              i < widget.tabs.length;
-                                              i++)
-                                            Expanded(
-                                              child: _DockTabButton(
-                                                key: ValueKey(
-                                                    'dock-tab-${widget.tabs[i].id}'),
-                                                tab: widget.tabs[i],
-                                                // Preview lighting while scrubbing
-                                                // suppresses the real active tab's
-                                                // visuals — exactly ONE indicator.
-                                                highlighted: _scrubbing
-                                                    ? _litIndex == i
-                                                    : i == activeIndex,
-                                                selected: hasActive &&
-                                                    i == activeIndex,
-                                                pressed: _pressedIndex == i,
-                                                arabic: arabic,
-                                                iconSize: sizing.iconSize,
-                                                showLabel: widget.style ==
-                                                    NavigationBarStyle.classic,
-                                                reduceMotion: _reduceMotion,
-                                                onActivate: () =>
-                                                    widget.onTabSelected(
-                                                        widget.tabs[i]),
+                                        Row(
+                                          children: [
+                                            for (var i = 0;
+                                                i < widget.tabs.length;
+                                                i++)
+                                              Expanded(
+                                                child: _DockTabButton(
+                                                  key: ValueKey(
+                                                      'dock-tab-${widget.tabs[i].id}'),
+                                                  tab: widget.tabs[i],
+                                                  // Preview lighting while scrubbing
+                                                  // suppresses the real active tab's
+                                                  // visuals — exactly ONE indicator.
+                                                  highlighted: _scrubbing
+                                                      ? _litIndex == i
+                                                      : i == activeIndex,
+                                                  selected: hasActive &&
+                                                      i == activeIndex,
+                                                  pressed: _pressedIndex == i,
+                                                  arabic: arabic,
+                                                  iconSize: sizing.iconSize,
+                                                  showLabel: widget.style ==
+                                                      NavigationBarStyle
+                                                          .classic,
+                                                  reduceMotion: _reduceMotion,
+                                                  onActivate: () =>
+                                                      widget.onTabSelected(
+                                                          widget.tabs[i]),
+                                                ),
                                               ),
-                                            ),
-                                        ],
-                                      ),
-                                    ],
+                                          ],
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  );
-                },
+                    );
+                  },
+                ),
               ),
             ),
           ),
