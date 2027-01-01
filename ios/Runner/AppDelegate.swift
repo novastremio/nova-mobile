@@ -122,6 +122,7 @@ import UIKit
               state["searchLabel"] is String,
               (state["partyJoinVisible"] == nil || state["partyJoinVisible"] is Bool),
               (state["partyJoinLabel"] == nil || state["partyJoinLabel"] is String),
+              (state["library"] is NSNull || state["library"] is [String: Any]),
               (state["detail"] is NSNull || state["detail"] is [String: Any]) else {
           result(FlutterError(code: "invalid_presentation", message: nil, details: nil))
           return
@@ -136,8 +137,12 @@ import UIKit
           onSelect: { [weak self] id, revision in
             self?.chromeChannel?.invokeMethod("selectIntent", arguments: ["id": id, "revision": revision])
           },
-          onAction: { [weak self] id, revision in
-            self?.chromeChannel?.invokeMethod("actionIntent", arguments: ["id": id, "revision": revision])
+          onAction: { [weak self] id, revision, payload in
+            var arguments: [String: Any] = ["id": id, "revision": revision]
+            if let payload {
+              arguments["payload"] = payload
+            }
+            self?.chromeChannel?.invokeMethod("actionIntent", arguments: arguments)
           }
         )
         result(nil)

@@ -18,12 +18,14 @@ class PosterCard extends StatelessWidget {
     required this.onTap,
     this.width,
     this.style,
+    this.maxTitleLines = 2,
   });
 
   final MediaItem item;
   final VoidCallback onTap;
   final double? width;
   final PosterCardStyle? style;
+  final int maxTitleLines;
 
   @override
   Widget build(BuildContext context) {
@@ -39,7 +41,12 @@ class PosterCard extends StatelessWidget {
             ));
     if (!tmdbEnabled || !basicInfo || !RegExp(r'^tt\d+$').hasMatch(item.id)) {
       return _PosterCardContent(
-          item: item, onTap: onTap, width: resolvedWidth, style: resolvedStyle);
+        item: item,
+        onTap: onTap,
+        width: resolvedWidth,
+        style: resolvedStyle,
+        maxTitleLines: maxTitleLines,
+      );
     }
     return FutureBuilder<MediaItem>(
       future: context
@@ -51,6 +58,7 @@ class PosterCard extends StatelessWidget {
         onTap: onTap,
         width: resolvedWidth,
         style: resolvedStyle,
+        maxTitleLines: maxTitleLines,
       ),
     );
   }
@@ -62,12 +70,14 @@ class _PosterCardContent extends StatelessWidget {
     required this.onTap,
     required this.width,
     required this.style,
+    required this.maxTitleLines,
   });
 
   final MediaItem item;
   final VoidCallback onTap;
   final double width;
   final PosterCardStyle style;
+  final int maxTitleLines;
 
   @override
   Widget build(BuildContext context) {
@@ -206,7 +216,7 @@ class _PosterCardContent extends StatelessWidget {
                 const SizedBox(height: 8),
                 Text(
                   item.name,
-                  maxLines: 2,
+                  maxLines: maxTitleLines,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                         fontWeight: FontWeight.w600,

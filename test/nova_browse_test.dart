@@ -210,6 +210,15 @@ void main() {
     await tester.pump();
     expect(find.byIcon(LucideIcons.search), findsOneWidget);
     expect(find.byKey(const ValueKey('dock-tab-library')), findsOneWidget);
+    final capsule = tester.getRect(
+      find.byKey(const ValueKey('expanded-dock-capsule')),
+    );
+    final search = tester.getRect(
+      find.byKey(const ValueKey('expanded-dock-search-button')),
+    );
+    expect(search.height, capsule.height);
+    expect(search.center.dy, capsule.center.dy);
+    expect(search.left - capsule.right, 8);
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(MaterialApp(
@@ -238,6 +247,15 @@ void main() {
       lessThan(
           tester.getCenter(find.byKey(const ValueKey('dock-tab-library'))).dx),
     );
+    final rtlCapsule = tester.getRect(
+      find.byKey(const ValueKey('expanded-dock-capsule')),
+    );
+    final rtlSearch = tester.getRect(
+      find.byKey(const ValueKey('expanded-dock-search-button')),
+    );
+    expect(rtlSearch.height, rtlCapsule.height);
+    expect(rtlSearch.center.dy, rtlCapsule.center.dy);
+    expect(rtlCapsule.left - rtlSearch.right, 8);
     expect(tester.takeException(), isNull);
   });
 
@@ -258,9 +276,18 @@ void main() {
         child: MaterialApp(home: const Scaffold(body: LibraryPage()))));
     await tester.pump();
     expect(find.byType(SliverAppBar), findsOneWidget);
-    expect(find.byType(SegmentedButton<int>), findsOneWidget);
+    for (var index = 0; index < 3; index++) {
+      expect(find.byKey(ValueKey('library-segment-$index')), findsOneWidget);
+    }
     expect(find.byType(PopupMenuButton<String>), findsOneWidget);
     expect(find.byType(PosterCard), findsNWidgets(9));
+    final title = tester.widget<Text>(find
+        .byWidgetPredicate(
+          (widget) =>
+              widget is Text && (widget.data?.startsWith('Film ') ?? false),
+        )
+        .first);
+    expect(title.maxLines, 1);
     final grid = tester.widget<SliverGrid>(find.byType(SliverGrid));
     expect(
       (grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount)
@@ -278,7 +305,76 @@ void main() {
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -520));
     await tester.pump();
     expect(find.text('My library'), findsOneWidget);
-    expect(find.byType(SegmentedButton<int>), findsOneWidget);
+    for (var index = 0; index < 3; index++) {
+      expect(find.byKey(ValueKey('library-segment-$index')), findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    app.dispose();
+  });
+
+  testWidgets('Library keeps Arabic counts on one line at large text',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final api = NoorApi();
+    final app = AppState(api, _SearchRepository(api))..english = false;
+    app.watchlist = [
+      for (var i = 0; i < 1000; i++)
+        MediaItem(id: 'arabic-$i', type: 'movie', name: 'عنوان العمل $i'),
+    ];
+    await tester.pumpWidget(ChangeNotifierProvider<AppState>.value(
+      value: app,
+      child: MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(
+            size: Size(390, 844),
+            textScaler: TextScaler.linear(2),
+          ),
+          child: const Directionality(
+            textDirection: TextDirection.rtl,
+            child: Scaffold(body: LibraryPage()),
+          ),
+        ),
+      ),
+    ));
+    await tester.pump();
+
+    final segment = tester.widget<Text>(find.text('قائمتي · 1000'));
+    expect(segment.maxLines, 1);
+    expect(segment.softWrap, isFalse);
+    expect(
+      find.ancestor(
+        of: find.text('قائمتي · 1000'),
+        matching: find.byType(FittedBox),
+      ),
+      findsNothing,
+    );
+    final grid = tester.widget<SliverGrid>(find.byType(SliverGrid));
+    expect(
+      (grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount)
+          .crossAxisCount,
+      lessThan(3),
+    );
+    expect(
+      (tester.getCenter(find.byKey(const ValueKey('library-search-field'))) -
+              tester
+                  .getCenter(find.byKey(const ValueKey('library-sort-button'))))
+          .dy,
+      lessThan(1),
+    );
+    final bookmark = find.byWidgetPredicate((widget) {
+      final key = widget.key;
+      return key is ValueKey<String> &&
+          key.value.startsWith('library-watchlist-bookmark-arabic-');
+    });
+    expect(bookmark, findsWidgets);
+    expect(
+      tester.getSize(bookmark.first),
+      const Size(44, 44),
+    );
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     app.dispose();

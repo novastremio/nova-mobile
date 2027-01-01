@@ -12,7 +12,7 @@ PosterCardStyle watchPosterStyle(BuildContext context) =>
 
 /// Measures the actual localized font at the current accessibility scale.
 double posterLabelHeight(BuildContext context, double width,
-    {bool release = true}) {
+    {bool release = true, int titleLines = 2}) {
   double measure(TextStyle? style, int lines) {
     final painter = TextPainter(
       text:
@@ -31,7 +31,7 @@ double posterLabelHeight(BuildContext context, double width,
   return 8 +
       measure(
           text.bodyMedium?.copyWith(fontWeight: FontWeight.w600, height: 1.3),
-          2) +
+          titleLines) +
       (release ? 3 + measure(text.bodySmall, 1) : 0);
 }
 
@@ -41,6 +41,7 @@ class PosterGridMetrics {
       {required PosterCardStyle style,
       double preferredWidth = 190,
       this.spacing = 20,
+      this.titleLines = 2,
       int maxColumns = 7}) {
     final available = math.max(1.0, availableWidth);
     final minColumns =
@@ -50,13 +51,16 @@ class PosterGridMetrics {
         .clamp(minColumns, maxColumns);
     width = math.max(1.0, (available - (columns - 1) * spacing) / columns);
     extent = width / style.aspectRatio +
-        (style.hideTitles ? 0 : posterLabelHeight(context, width));
+        (style.hideTitles
+            ? 0
+            : posterLabelHeight(context, width, titleLines: titleLines));
   }
 
   late final int columns;
   late final double width;
   late final double extent;
   final double spacing;
+  final int titleLines;
 
   SliverGridDelegate get delegate => SliverGridDelegateWithFixedCrossAxisCount(
       crossAxisCount: columns,

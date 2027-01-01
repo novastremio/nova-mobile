@@ -25,15 +25,85 @@ import '../shared_collections/shared_collections_panel.dart';
 import '../watch_party/watch_party_page.dart';
 
 class LibraryPage extends StatefulWidget {
-  const LibraryPage({super.key});
+  const LibraryPage({
+    super.key,
+    this.controller,
+    this.nativeControlsVisible = false,
+  });
+
+  final LibraryChromeController? controller;
+  final bool nativeControlsVisible;
 
   @override
   State<LibraryPage> createState() => _LibraryPageState();
 }
 
+class LibraryChromeController extends ChangeNotifier {
+  int selectedTab = 0;
+  String query = '';
+
+  void selectTab(int value) {
+    if (value < 0 || value > 2 || selectedTab == value) return;
+    selectedTab = value;
+    notifyListeners();
+  }
+
+  void setQuery(String value) {
+    if (query == value) return;
+    query = value;
+    notifyListeners();
+  }
+}
+
 class _LibraryPageState extends State<LibraryPage> {
-  int _tab = 0;
-  String _query = '';
+  int _localTab = 0;
+  String _localQuery = '';
+
+  int get _tab => widget.controller?.selectedTab ?? _localTab;
+  String get _query => widget.controller?.query ?? _localQuery;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller?.addListener(_onControllerChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant LibraryPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller?.removeListener(_onControllerChanged);
+      widget.controller?.addListener(_onControllerChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller?.removeListener(_onControllerChanged);
+    super.dispose();
+  }
+
+  void _onControllerChanged() {
+    if (mounted) setState(() {});
+  }
+
+  void _selectTab(int value) {
+    final controller = widget.controller;
+    if (controller != null) {
+      controller.selectTab(value);
+    } else if (_localTab != value) {
+      setState(() => _localTab = value);
+    }
+  }
+
+  void _setQuery(String value) {
+    final controller = widget.controller;
+    if (controller != null) {
+      controller.setQuery(value);
+    } else {
+      setState(() => _localQuery = value);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -43,8 +113,9 @@ class _LibraryPageState extends State<LibraryPage> {
     final media = MediaQuery.of(context);
     final scaledTitleSize = media.textScaler.scale(22);
     final toolbarHeight = math.max(kToolbarHeight, scaledTitleSize * 1.2 + 12);
+    final query = _query.trim().toLowerCase();
     final watchlist = app.watchlist
-        .where((item) => item.name.toLowerCase().contains(_query))
+        .where((item) => item.name.toLowerCase().contains(query))
         .toList()
       ..sort((a, b) => switch (librarySort) {
             'title' => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
@@ -53,7 +124,7 @@ class _LibraryPageState extends State<LibraryPage> {
             _ => 0,
           });
     final history = app.history
-        .where((entry) => entry.item.name.toLowerCase().contains(_query))
+        .where((entry) => entry.item.name.toLowerCase().contains(query))
         .toList()
       ..sort((a, b) => switch (librarySort) {
             'title' =>
@@ -62,8 +133,7 @@ class _LibraryPageState extends State<LibraryPage> {
                 .compareTo(int.tryParse(a.item.releaseInfo ?? '') ?? 0),
             _ => b.watchedAt.compareTo(a.watchedAt),
           });
-    final textScale = media.textScaler.scale(14) / 14;
-    final segmentHeight = math.max(48.0, (14 * textScale * 2.5) + 12);
+    final segmentHeight = 48.0;
     final showSearch = _tab != 2;
     final bodyFontSize = Theme.of(context).textTheme.bodyLarge?.fontSize ?? 16;
     final searchRowHeight =
@@ -72,196 +142,167 @@ class _LibraryPageState extends State<LibraryPage> {
         8.0 + segmentHeight + (showSearch ? 8 + searchRowHeight : 0) + 12;
 
     return CustomScrollView(primary: true, slivers: [
-      SliverAppBar(
-        primary: true,
-        pinned: true,
-        automaticallyImplyLeading: false,
-        toolbarHeight: toolbarHeight,
-        titleSpacing: 20,
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        surfaceTintColor: Colors.transparent,
-        title: Text(
-          app.tr('message637'),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        actions: [
-          IconButton(
-            tooltip: app.tr('downloads'),
-            constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const DownloadsPage()),
+      if (widget.nativeControlsVisible)
+        SliverToBoxAdapter(
+          child: SizedBox(
+            height: _nativeControlsHeight(
+              MediaQuery.textScalerOf(context),
+              showSearch: showSearch,
             ),
-            icon: const Icon(LucideIcons.download),
           ),
-          PopupMenuButton<_LibraryAction>(
-            tooltip: app.tr('message141'),
-            constraints: const BoxConstraints(minWidth: 200),
-            onSelected: (action) {
-              switch (action) {
-                case _LibraryAction.watchParty:
-                  unawaited(openWatchParty(context));
-                case _LibraryAction.openTorrent:
-                  unawaited(openMagnetFlow(context));
-              }
-            },
-            itemBuilder: (context) => [
-              if (!app.kidsSession)
-                PopupMenuItem(
-                  value: _LibraryAction.watchParty,
-                  child: _LibraryMenuItem(
-                    icon: LucideIcons.usersRound,
-                    label: app.tr('partyTitle'),
-                  ),
-                ),
-              PopupMenuItem(
-                value: _LibraryAction.openTorrent,
-                child: _LibraryMenuItem(
-                  icon: LucideIcons.magnet,
-                  label: app.tr('message639'),
-                ),
+        )
+      else ...[
+        SliverAppBar(
+          primary: true,
+          pinned: true,
+          automaticallyImplyLeading: false,
+          toolbarHeight: toolbarHeight,
+          titleSpacing: 20,
+          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+          surfaceTintColor: Colors.transparent,
+          title: Text(
+            app.tr('message637'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          actions: [
+            IconButton(
+              tooltip: app.tr('downloads'),
+              constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const DownloadsPage()),
               ),
-            ],
-            icon: const Icon(LucideIcons.ellipsis),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      SliverPersistentHeader(
-        pinned: true,
-        delegate: _LibraryControlsDelegate(
-          extent: controlsHeight,
-          child: Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(
-                  height: segmentHeight,
-                  child: SegmentedButton<int>(
-                    showSelectedIcon: false,
-                    selected: {_tab},
-                    onSelectionChanged: (selection) {
-                      if (selection.isEmpty || selection.first == _tab) return;
-                      setState(() => _tab = selection.first);
-                    },
-                    style: ButtonStyle(
-                      minimumSize: WidgetStatePropertyAll(
-                        Size(0, segmentHeight),
-                      ),
-                      padding: const WidgetStatePropertyAll(
-                        EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                      ),
-                      textStyle: WidgetStatePropertyAll(
-                        Theme.of(context).textTheme.labelLarge?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                      ),
+              icon: const Icon(LucideIcons.download),
+            ),
+            PopupMenuButton<_LibraryAction>(
+              tooltip: app.tr('message141'),
+              constraints: const BoxConstraints(minWidth: 200),
+              onSelected: (action) {
+                switch (action) {
+                  case _LibraryAction.watchParty:
+                    unawaited(openWatchParty(context));
+                  case _LibraryAction.openTorrent:
+                    unawaited(openMagnetFlow(context));
+                }
+              },
+              itemBuilder: (context) => [
+                if (!app.kidsSession)
+                  PopupMenuItem(
+                    value: _LibraryAction.watchParty,
+                    child: _LibraryMenuItem(
+                      icon: LucideIcons.usersRound,
+                      label: app.tr('partyTitle'),
                     ),
-                    segments: [
-                      ButtonSegment(
-                        value: 0,
-                        label: Text(
-                          '${app.tr('message640')} · ${app.watchlist.length}',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                      ButtonSegment(
-                        value: 1,
-                        label: Text(
-                          '${app.tr('message641')} · ${app.history.length}',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                      ButtonSegment(
-                        value: 2,
-                        label: Text(
-                          '${app.tr('message642')} · ${app.customLists.length}',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                    ],
+                  ),
+                PopupMenuItem(
+                  value: _LibraryAction.openTorrent,
+                  child: _LibraryMenuItem(
+                    icon: LucideIcons.magnet,
+                    label: app.tr('message639'),
                   ),
                 ),
-                if (showSearch) ...[
-                  const SizedBox(height: 8),
+              ],
+              icon: const Icon(LucideIcons.ellipsis),
+            ),
+            const SizedBox(width: 8),
+          ],
+        ),
+        SliverPersistentHeader(
+          pinned: true,
+          delegate: _LibraryControlsDelegate(
+            extent: controlsHeight,
+            child: Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
                   SizedBox(
-                    height: searchRowHeight,
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            onChanged: (value) => setState(
-                              () => _query = value.trim().toLowerCase(),
-                            ),
-                            textInputAction: TextInputAction.search,
-                            decoration: InputDecoration(
-                              isDense: true,
-                              filled: true,
-                              fillColor: Theme.of(context)
-                                  .colorScheme
-                                  .surfaceContainerLow,
-                              prefixIcon: const Icon(LucideIcons.search),
-                              hintText: app.tr('message643'),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(18),
-                                borderSide: BorderSide.none,
-                              ),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(18),
-                                borderSide: BorderSide.none,
-                              ),
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(18),
-                                borderSide: BorderSide(
-                                  color: Theme.of(context).colorScheme.primary,
+                    height: segmentHeight,
+                    child: _LibrarySegments(
+                      selected: _tab,
+                      labels: [
+                        '${app.tr('message640')} · ${app.watchlist.length}',
+                        '${app.tr('message641')} · ${app.history.length}',
+                        '${app.tr('message642')} · ${app.customLists.length}',
+                      ],
+                      onSelected: _selectTab,
+                    ),
+                  ),
+                  if (showSearch) ...[
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: searchRowHeight,
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              key: const ValueKey('library-search-field'),
+                              onChanged: _setQuery,
+                              textInputAction: TextInputAction.search,
+                              decoration: InputDecoration(
+                                isDense: true,
+                                filled: true,
+                                fillColor: Theme.of(context)
+                                    .colorScheme
+                                    .surfaceContainerLow,
+                                prefixIcon: const Icon(LucideIcons.search),
+                                hintText: app.tr('message643'),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(18),
+                                  borderSide: BorderSide.none,
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(18),
+                                  borderSide: BorderSide.none,
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(18),
+                                  borderSide: BorderSide(
+                                    color:
+                                        Theme.of(context).colorScheme.primary,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        PopupMenuButton<String>(
-                          tooltip: app.tr('message438'),
-                          initialValue: librarySort,
-                          onSelected: (value) => context
-                              .read<AppState>()
-                              .setSetting('librarySort', value),
-                          itemBuilder: (context) => [
-                            for (final option in [
-                              ('recent', app.tr('message439')),
-                              ('title', app.tr('message440')),
-                              ('year', app.tr('message441')),
-                            ])
-                              CheckedPopupMenuItem<String>(
-                                value: option.$1,
-                                checked: librarySort == option.$1,
-                                child: Text(option.$2),
-                              ),
-                          ],
-                          icon: const Icon(LucideIcons.listFilter),
-                          style: IconButton.styleFrom(
-                            minimumSize: const Size(48, 48),
-                            backgroundColor: Theme.of(context)
-                                .colorScheme
-                                .surfaceContainerLow,
+                          const SizedBox(width: 8),
+                          PopupMenuButton<String>(
+                            key: const ValueKey('library-sort-button'),
+                            tooltip: app.tr('message438'),
+                            initialValue: librarySort,
+                            onSelected: (value) => context
+                                .read<AppState>()
+                                .setSetting('librarySort', value),
+                            itemBuilder: (context) => [
+                              for (final option in [
+                                ('recent', app.tr('message439')),
+                                ('title', app.tr('message440')),
+                                ('year', app.tr('message441')),
+                              ])
+                                CheckedPopupMenuItem<String>(
+                                  value: option.$1,
+                                  checked: librarySort == option.$1,
+                                  child: Text(option.$2),
+                                ),
+                            ],
+                            icon: const Icon(LucideIcons.listFilter),
+                            style: IconButton.styleFrom(
+                              minimumSize: const Size(48, 48),
+                              backgroundColor: Theme.of(context)
+                                  .colorScheme
+                                  .surfaceContainerLow,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),
-      ),
+      ],
       if (_tab == 0) ...[
         if (watchlist.isEmpty)
           SliverFillRemaining(
@@ -279,9 +320,10 @@ class _LibraryPageState extends State<LibraryPage> {
                 final scale = _libraryGridScale(context);
                 final metrics = PosterGridMetrics(
                     context, constraints.crossAxisExtent,
-                    preferredWidth: 104 * scale,
+                    preferredWidth: 110 * scale,
                     spacing: 12,
-                    maxColumns: 7,
+                    maxColumns: 3,
+                    titleLines: 1,
                     style: posterStyle);
 
                 return SliverGrid.builder(
@@ -305,9 +347,10 @@ class _LibraryPageState extends State<LibraryPage> {
                 final metrics = PosterGridMetrics(
                   context,
                   constraints.crossAxisExtent,
-                  preferredWidth: 104 * scale,
+                  preferredWidth: 110 * scale,
                   spacing: 12,
-                  maxColumns: 7,
+                  maxColumns: 3,
+                  titleLines: 1,
                   style: posterStyle,
                 );
                 final dateHeight =
@@ -343,6 +386,13 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 }
 
+double _nativeControlsHeight(TextScaler textScaler,
+    {required bool showSearch}) {
+  final segmentHeight = math.max(44.0, textScaler.scale(13) * 1.2 + 16);
+  final searchHeight = math.max(48.0, textScaler.scale(17) * 1.2 + 16);
+  return 8 + 44 + 8 + segmentHeight + (showSearch ? 8 + searchHeight : 0) + 12;
+}
+
 double _libraryGridScale(BuildContext context) {
   final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
   return math.max(1, textScale / 1.3);
@@ -364,6 +414,84 @@ class _LibraryMenuItem extends StatelessWidget {
           Expanded(child: Text(label)),
         ],
       );
+}
+
+class _LibrarySegments extends StatelessWidget {
+  const _LibrarySegments({
+    required this.selected,
+    required this.labels,
+    required this.onSelected,
+  });
+
+  final int selected;
+  final List<String> labels;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final borderRadius = BorderRadius.circular(24);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerLow,
+        borderRadius: borderRadius,
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+      ),
+      child: ClipRRect(
+        borderRadius: borderRadius,
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var index = 0; index < labels.length; index++)
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minWidth: constraints.maxWidth / labels.length,
+                    ),
+                    child: Semantics(
+                      button: true,
+                      selected: selected == index,
+                      label: labels[index],
+                      child: Material(
+                        color: selected == index
+                            ? theme.colorScheme.primary
+                            : Colors.transparent,
+                        child: InkWell(
+                          key: ValueKey('library-segment-$index'),
+                          onTap: () => onSelected(index),
+                          child: SizedBox(
+                            height: 48,
+                            child: Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 12),
+                              child: Center(
+                                child: Text(
+                                  labels[index],
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  style: theme.textTheme.labelLarge?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: selected == index
+                                        ? theme.colorScheme.onPrimary
+                                        : theme.colorScheme.onSurface,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _LibraryControlsDelegate extends SliverPersistentHeaderDelegate {
@@ -405,32 +533,52 @@ class _WatchlistCard extends StatelessWidget {
           PosterCard(
             item: item,
             width: double.infinity,
+            maxTitleLines: 1,
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                   builder: (_) => MediaDetailPage(item: item)),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.all(5),
-            child: Material(
-              color: NovaColors.ink.withValues(alpha: .68),
-              shape: const CircleBorder(),
-              child: IconButton(
-                iconSize: 18,
-                constraints:
-                    const BoxConstraints.tightFor(width: 48, height: 48),
-                tooltip: context.read<AppState>().tr('message648'),
-                onPressed: () {
-                  final app = context.read<AppState>();
-                  app.toggleWatchlist(item);
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                      content: Text(app.tr('message649')),
-                      action: SnackBarAction(
-                          label: app.tr('message618'),
-                          onPressed: () => app.toggleWatchlist(item))));
-                },
-                icon: Icon(LucideIcons.bookmark,
-                    color: NovaTheme.of(context).gold),
+          PositionedDirectional(
+            top: 0,
+            end: 0,
+            child: Padding(
+              padding: const EdgeInsets.all(2),
+              child: SizedBox.square(
+                key: ValueKey('library-watchlist-bookmark-${item.id}'),
+                dimension: 44,
+                child: Semantics(
+                  button: true,
+                  label: context.read<AppState>().tr('message648'),
+                  child: Tooltip(
+                    message: context.read<AppState>().tr('message648'),
+                    child: InkResponse(
+                      radius: 22,
+                      onTap: () {
+                        final app = context.read<AppState>();
+                        app.toggleWatchlist(item);
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                            content: Text(app.tr('message649')),
+                            action: SnackBarAction(
+                                label: app.tr('message618'),
+                                onPressed: () => app.toggleWatchlist(item))));
+                      },
+                      child: Center(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: NovaColors.ink.withValues(alpha: .72),
+                            shape: BoxShape.circle,
+                          ),
+                          child: SizedBox.square(
+                            dimension: 28,
+                            child: Icon(LucideIcons.bookmark,
+                                size: 14, color: NovaTheme.of(context).gold),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -564,6 +712,7 @@ class _HistoryPosterCard extends StatelessWidget {
             PosterCard(
               item: item,
               width: double.infinity,
+              maxTitleLines: 1,
               onTap: () => isTorrent
                   ? unawaited(_openTorrentHistoryEntry(context, item, entry))
                   : Navigator.of(context).push(

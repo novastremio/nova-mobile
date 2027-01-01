@@ -807,7 +807,11 @@ class _GlassDockState extends State<GlassDock> with TickerProviderStateMixin {
       kidsZoom: widget.kidsZoom,
     );
     final showSearch = widget.showSearchExpanded && widget.onSearch != null;
-    final dockWidth = math.max(0.0, sizing.barWidth - (showSearch ? 60 : 0));
+    final searchSide = sizing.barHeight;
+    final dockWidth = math.max(
+      0.0,
+      sizing.barWidth - (showSearch ? searchSide + 8 : 0),
+    );
     return Padding(
       padding: EdgeInsetsDirectional.only(bottom: sizing.bottomOffset),
       child: Row(
@@ -848,6 +852,7 @@ class _GlassDockState extends State<GlassDock> with TickerProviderStateMixin {
                       onPointerUp: _onPointerUp,
                       onPointerCancel: _onPointerCancel,
                       child: DecoratedBox(
+                        key: const ValueKey('expanded-dock-capsule'),
                         // 1px white/15 ring painted above the clipped glass + the
                         // old back-pill soft shadow (Task 120 recipe swap).
                         decoration: BoxDecoration(
@@ -994,7 +999,8 @@ class _GlassDockState extends State<GlassDock> with TickerProviderStateMixin {
           if (showSearch) ...[
             const SizedBox(width: 8),
             SizedBox.square(
-              dimension: 52,
+              key: const ValueKey('expanded-dock-search-button'),
+              dimension: searchSide,
               child: Tooltip(
                 message: widget.searchLabel,
                 excludeFromSemantics: true,

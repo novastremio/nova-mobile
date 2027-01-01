@@ -107,7 +107,7 @@ void main() {
     final bridge = IosChromeBridge(channel: channel, isIOS: true);
     await bridge.capabilities();
     final received = <String>[];
-    bridge.onActionIntent = (id, _) => received.add(id);
+    bridge.onActionIntent = (id, _, __) => received.add(id);
     bridge.listenForIntents();
     Future<void> intent(int revision) =>
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -258,7 +258,7 @@ void main() {
     final bridge = IosChromeBridge(channel: channel, isIOS: true);
     await bridge.capabilities();
     final received = <String>[];
-    bridge.onActionIntent = (id, _) => received.add(id);
+    bridge.onActionIntent = (id, _, __) => received.add(id);
     bridge.listenForIntents();
     expect(await bridge.publish(_detailState(9)), isTrue);
     expect(snapshot?['selectedId'], 'home');
@@ -350,7 +350,7 @@ void main() {
     final bridge = IosChromeBridge(channel: channel, isIOS: true);
     await bridge.capabilities();
     final received = <String>[];
-    bridge.onActionIntent = (id, _) => received.add(id);
+    bridge.onActionIntent = (id, _, __) => received.add(id);
     bridge.listenForIntents();
     final oldPublish = bridge.publish(_state(1));
     expect(
@@ -401,7 +401,7 @@ void main() {
     final bridge = IosChromeBridge(channel: channel, isIOS: true);
     await bridge.capabilities();
     final actions = <String>[];
-    bridge.onActionIntent = (id, _) => actions.add(id);
+    bridge.onActionIntent = (id, _, __) => actions.add(id);
     bridge.listenForIntents();
     await bridge.publish(const IosChromePresentation(
       revision: 7,
@@ -478,7 +478,7 @@ void main() {
     final tabs = <String>[];
     final actions = <String>[];
     bridge.onSelectIntent = (id, _) => tabs.add(id);
-    bridge.onActionIntent = (id, _) => actions.add(id);
+    bridge.onActionIntent = (id, _, __) => actions.add(id);
     bridge.listenForIntents();
 
     Future<void> intent(String method, String id, int revision) async {
@@ -527,6 +527,7 @@ void main() {
       'partyJoinVisible',
       'partyJoinLabel',
       'detail',
+      'library',
     });
     await intent('actionIntent', IosDetailActionId.back, 1);
     await intent('actionIntent', IosDetailActionId.back, 2);
@@ -797,6 +798,107 @@ void main() {
     await tester.pumpWidget(row(true));
     expect(find.byType(PopupMenuButton<String>), findsNothing);
     expect(find.text('Play'), findsOneWidget);
+  });
+
+  test(
+      'Library UIKit intents preserve payloads and reject stale or invalid data',
+      () async {
+    Map<dynamic, dynamic>? snapshot;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'getCapabilities') {
+        return {
+          'osMajor': 26,
+          'systemGlassAvailable': true,
+          'nativeChromeAvailable': true,
+          'phoneIdiom': true,
+        };
+      }
+      if (call.method == 'setPresentation') snapshot = call.arguments as Map;
+      return null;
+    });
+    final bridge = IosChromeBridge(channel: channel, isIOS: true);
+    await bridge.capabilities();
+    final ids = <String>[];
+    final payloads = <Map<Object?, Object?>?>[];
+    bridge.onActionIntent = (id, _, payload) {
+      ids.add(id);
+      payloads.add(payload);
+    };
+    bridge.listenForIntents();
+    const state = IosChromePresentation(
+      revision: 9,
+      selectedId: 'library',
+      tabs: [IosChromeTab(id: 'library', label: 'مكتبتي')],
+      visible: true,
+      locale: 'ar',
+      rtl: true,
+      dark: true,
+      active: true,
+      library: IosLibraryChrome(
+        title: 'مكتبتي',
+        segmentLabels: [
+          'قائمتي · 1000',
+          'السجل · 200',
+          'المجموعات · 0',
+        ],
+        selectedSegment: 0,
+        searchPlaceholder: 'ابحث في مكتبتك',
+        searchQuery: '',
+        sortLabel: 'ترتيب المكتبة',
+        sortValue: 'recent',
+        sortOptions: [
+          IosLibrarySortOption(id: 'recent', label: 'الأحدث'),
+          IosLibrarySortOption(id: 'title', label: 'العنوان'),
+          IosLibrarySortOption(id: 'year', label: 'السنة'),
+        ],
+        downloadLabel: 'التنزيلات',
+        menuLabel: 'إجراءات أخرى',
+        openTorrentLabel: 'فتح تورنت',
+        watchPartyVisible: false,
+      ),
+    );
+    expect(await bridge.publish(state), isTrue);
+    expect((snapshot?['library'] as Map)['segmentLabels'], [
+      'قائمتي · 1000',
+      'السجل · 200',
+      'المجموعات · 0',
+    ]);
+
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    Future<void> intent(String id, int revision, [Object? payload]) async {
+      await messenger.handlePlatformMessage(
+        channel.name,
+        StandardMethodCodec().encodeMethodCall(
+          MethodCall('actionIntent', {
+            'id': id,
+            'revision': revision,
+            if (payload != null) 'payload': payload,
+          }),
+        ),
+        (_) {},
+      );
+    }
+
+    await intent('library.query', 9, {'query': 'Breaking Bad'});
+    await intent('library.segment', 9, {'index': 2});
+    await intent('library.sort', 9, {'value': 'title'});
+    await intent('library.downloads', 9);
+    await intent('library.segment', 9, {'index': 3});
+    await intent('library.query', 8, {'query': 'stale'});
+    await intent('library.watchParty', 9);
+    expect(ids, [
+      'library.query',
+      'library.segment',
+      'library.sort',
+      'library.downloads',
+    ]);
+    expect(payloads.first, {'query': 'Breaking Bad'});
+    expect(payloads[1], {'index': 2});
+    expect(payloads[2], {'value': 'title'});
+    expect(payloads[3], isNull);
+    await bridge.dispose();
   });
 }
 

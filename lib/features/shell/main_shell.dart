@@ -25,6 +25,7 @@ import '../media/detail_chrome_registry.dart';
 import '../settings/addons_page.dart';
 import '../settings/settings_page.dart';
 import '../settings/stats_page.dart';
+import '../torrent/magnet_opener.dart';
 import '../watch_party/watch_party_join_dialog.dart';
 import '../watch_party/watch_party_page.dart';
 import 'dock_tab.dart';
@@ -103,6 +104,7 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   final IosChromeBridge _iosChrome = IosChromeBridge();
+  final LibraryChromeController _libraryChrome = LibraryChromeController();
   bool _nativeChrome = false;
   bool _iosPhone = false;
   String? _lastChromeSignature;
@@ -119,8 +121,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       const SafeArea(bottom: false, child: AnimePage());
   late final Widget _kidsPage =
       const SafeArea(bottom: false, child: KidsPage());
-  late final Widget _libraryPage =
-      const SafeArea(bottom: false, child: LibraryPage());
   late final Widget _settingsPage = SafeArea(
       bottom: false,
       child: SettingsPage(onOpenLibrary: () => unawaited(_selectTab(3))));
@@ -147,7 +147,12 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     shellRouteVisible.addListener(_onRouteVisibility);
     shellTopRoute.addListener(_onRouteVisibility);
     detailChromeRegistry.addListener(_onRouteVisibility);
+    _libraryChrome.addListener(_onLibraryChromeChanged);
     unawaited(_initializeIosChrome());
+  }
+
+  void _onLibraryChromeChanged() {
+    if (_nativeChrome) unawaited(_publishIosChrome());
   }
 
   void _onRouteVisibility() {
@@ -187,7 +192,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         if (mounted) _publishIosChrome();
       }));
     };
-    _iosChrome.onActionIntent = (id, _) {
+    _iosChrome.onActionIntent = (id, _, payload) {
       if (id == 'search' &&
           _selected != 2 &&
           _chromeVisible &&
@@ -200,6 +205,36 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
           (ModalRoute.of(context)?.isCurrent ?? true) &&
           !context.read<AppState>().kidsSession) {
         unawaited(_openPartyJoin());
+      } else if (id.startsWith('library.') &&
+          _selected == 3 &&
+          _chromeVisible &&
+          shellRouteVisible.value &&
+          (ModalRoute.of(context)?.isCurrent ?? true)) {
+        switch (id) {
+          case 'library.segment':
+            final index = payload?['index'];
+            if (index is int) _libraryChrome.selectTab(index);
+          case 'library.query':
+            final query = payload?['query'];
+            if (query is String) _libraryChrome.setQuery(query);
+          case 'library.sort':
+            final value = payload?['value'];
+            if (value is String &&
+                const {'recent', 'title', 'year'}.contains(value)) {
+              unawaited(
+                  context.read<AppState>().setSetting('librarySort', value));
+            }
+          case 'library.downloads':
+            unawaited(Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => const DownloadsPage(),
+            )));
+          case 'library.watchParty':
+            if (!context.read<AppState>().kidsSession) {
+              unawaited(openWatchParty(context));
+            }
+          case 'library.openTorrent':
+            unawaited(openMagnetFlow(context));
+        }
       } else if (IosDetailActionId.all.contains(id)) {
         detailChromeRegistry.dispatch(shellTopRoute.value, id);
       }
@@ -246,6 +281,34 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
           _selected == 0 && shellVisible && detail == null && !app.kidsSession,
       partyJoinLabel: app.tr('partyJoinShortcut'),
       detail: detail,
+      library: _selected == 3 &&
+              shellVisible &&
+              detail == null &&
+              app.webSettings['reduceTransparency'] != true
+          ? IosLibraryChrome(
+              title: app.tr('message637'),
+              segmentLabels: [
+                '${app.tr('message640')} · ${app.watchlist.length}',
+                '${app.tr('message641')} · ${app.history.length}',
+                '${app.tr('message642')} · ${app.customLists.length}',
+              ],
+              selectedSegment: _libraryChrome.selectedTab,
+              searchPlaceholder: app.tr('message643'),
+              searchQuery: _libraryChrome.query,
+              sortLabel: app.tr('message438'),
+              sortValue: app.webSettings['librarySort']?.toString() ?? 'recent',
+              sortOptions: [
+                IosLibrarySortOption(id: 'recent', label: app.tr('message439')),
+                IosLibrarySortOption(id: 'title', label: app.tr('message440')),
+                IosLibrarySortOption(id: 'year', label: app.tr('message441')),
+              ],
+              downloadLabel: app.tr('downloads'),
+              menuLabel: app.tr('message141'),
+              openTorrentLabel: app.tr('message639'),
+              watchPartyLabel: app.kidsSession ? null : app.tr('partyTitle'),
+              watchPartyVisible: !app.kidsSession,
+            )
+          : null,
     );
     final signature = jsonEncode(state.toMap()..remove('revision'));
     if (signature == _lastChromeSignature) return true;
@@ -271,16 +334,25 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     shellRouteVisible.removeListener(_onRouteVisibility);
     shellTopRoute.removeListener(_onRouteVisibility);
     detailChromeRegistry.removeListener(_onRouteVisibility);
+    _libraryChrome.removeListener(_onLibraryChromeChanged);
     detailChromeRegistry.nativeRoute.value = null;
     unawaited(_iosChrome.dispose());
+    _libraryChrome.dispose();
     super.dispose();
   }
 
-  Widget _pageAt(int index) => switch (index) {
+  Widget _pageAt(int index, {required bool nativeLibraryControls}) =>
+      switch (index) {
         0 => _homePage,
         1 => _animePage,
         2 => _kidsPage,
-        3 => _libraryPage,
+        3 => SafeArea(
+            bottom: false,
+            child: LibraryPage(
+              controller: _libraryChrome,
+              nativeControlsVisible: nativeLibraryControls,
+            ),
+          ),
         _ => _settingsPage,
       };
 
@@ -412,6 +484,11 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     final navigationBarStyle = context.select<AppState, NavigationBarStyle>(
         (app) => NavigationBarStyle.fromSetting(
             app.webSettings['navigationBarStyle']));
+    context.select<AppState, int>((app) => app.watchlist.length);
+    context.select<AppState, int>((app) => app.history.length);
+    context.select<AppState, int>((app) => app.customLists.length);
+    context.select<AppState, String>(
+        (app) => app.webSettings['librarySort']?.toString() ?? 'recent');
     final tablet = usesTabletNavigation(MediaQuery.sizeOf(context).width,
         iosPhone: _iosPhone);
     final useNativeChrome = _nativeChrome && !reduceTransparency;
@@ -425,7 +502,12 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
             key: ValueKey(i),
             child: TickerMode(
                 enabled: _selected == i,
-                child: Offstage(offstage: _selected != i, child: _pageAt(i)))),
+                child: Offstage(
+                    offstage: _selected != i,
+                    child: _pageAt(
+                      i,
+                      nativeLibraryControls: i == 3 && useNativeChrome,
+                    )))),
     ]);
     return PopScope(
       canPop: _selected != 2,

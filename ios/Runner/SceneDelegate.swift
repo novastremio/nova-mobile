@@ -70,7 +70,7 @@ class SceneDelegate: FlutterSceneDelegate {
     func setChromePresentation(
         _ state: [String: Any],
         onSelect: @escaping (String, Int) -> Void,
-        onAction: @escaping (String, Int) -> Void
+        onAction: @escaping (String, Int, [String: Any]?) -> Void
     ) {
         guard canPresentChrome, let root = window?.rootViewController else { return }
         if chromeOverlay == nil {
@@ -130,7 +130,9 @@ class SceneDelegate: FlutterSceneDelegate {
 /// A transparent sibling of Flutter's view. Only the system bar receives taps;
 /// all other touches pass through to Flutter. No native destination owns content.
 private final class NovaChromeOverlay: UIView, UITabBarDelegate {
+    private static let novaRed = UIColor(red: 209.0 / 255.0, green: 59.0 / 255.0, blue: 71.0 / 255.0, alpha: 1)
     private let bar = UITabBar()
+    private let libraryChrome = NovaLibraryChrome()
     private let searchButton = UIButton(type: .system)
     private let partyJoinButton = UIButton(type: .system)
     private let compactTabButton = UIButton(type: .system)
@@ -143,13 +145,21 @@ private final class NovaChromeOverlay: UIView, UITabBarDelegate {
     private var ids: [String] = []
     private var expandedSearchVisible = false
     private var onIntent: ((String, Int) -> Void)?
-    private var onAction: ((String, Int) -> Void)?
+    private var onAction: ((String, Int, [String: Any]?) -> Void)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .clear
         bar.delegate = self
         addSubview(bar)
+        libraryChrome.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(libraryChrome)
+        NSLayoutConstraint.activate([
+            libraryChrome.leadingAnchor.constraint(equalTo: leadingAnchor),
+            libraryChrome.trailingAnchor.constraint(equalTo: trailingAnchor),
+            libraryChrome.topAnchor.constraint(equalTo: topAnchor),
+            libraryChrome.bottomAnchor.constraint(equalTo: bottomAnchor)
+        ])
         if #available(iOS 26.0, *) {
             var configuration = UIButton.Configuration.glass()
             configuration.image = UIImage(systemName: "magnifyingglass")
@@ -193,15 +203,12 @@ private final class NovaChromeOverlay: UIView, UITabBarDelegate {
             button.translatesAutoresizingMaskIntoConstraints = false
             addSubview(button)
         }
+        compactSearchButton.translatesAutoresizingMaskIntoConstraints = true
         NSLayoutConstraint.activate([
             compactTabButton.widthAnchor.constraint(equalToConstant: 52),
             compactTabButton.heightAnchor.constraint(equalToConstant: 52),
             compactTabButton.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor, constant: 20),
-            compactTabButton.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor, constant: -12),
-            compactSearchButton.widthAnchor.constraint(equalToConstant: 52),
-            compactSearchButton.heightAnchor.constraint(equalToConstant: 52),
-            compactSearchButton.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor, constant: -20),
-            compactSearchButton.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor, constant: -12)
+            compactTabButton.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor, constant: -12)
         ])
         compactTabButton.addTarget(self, action: #selector(compactTabTapped), for: .touchUpInside)
         compactSearchButton.addTarget(self, action: #selector(searchTapped), for: .touchUpInside)
@@ -239,15 +246,32 @@ private final class NovaChromeOverlay: UIView, UITabBarDelegate {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let height = bar.sizeThatFits(CGSize(width: bounds.width, height: 0)).height
-        let reservedSearchWidth: CGFloat = expandedSearchVisible ? 68 : 0
+        let height = max(
+            52,
+            bar.sizeThatFits(CGSize(width: bounds.width, height: 0)).height
+        )
+        let searchSide = height
+        let reservedSearchWidth: CGFloat = expandedSearchVisible ? searchSide + 28 : 0
         let rightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
-        let barX = rightToLeft ? reservedSearchWidth : 0
+        let safeFrame = safeAreaLayoutGuide.layoutFrame
+        let barX = safeFrame.minX + (rightToLeft ? reservedSearchWidth : 0)
         bar.frame = CGRect(
             x: barX,
             y: bounds.height - height,
-            width: max(0, bounds.width - reservedSearchWidth),
+            width: max(0, safeFrame.width - reservedSearchWidth),
             height: height
+        )
+        let compactSide: CGFloat = expandedSearchVisible ? searchSide : 52
+        let searchX = rightToLeft
+            ? safeFrame.minX + 20
+            : safeFrame.maxX - 20 - compactSide
+        compactSearchButton.frame = CGRect(
+            x: searchX,
+            y: expandedSearchVisible
+                ? bar.midY - compactSide / 2
+                : safeFrame.maxY - 12 - compactSide,
+            width: compactSide,
+            height: compactSide
         )
     }
 
@@ -268,6 +292,12 @@ private final class NovaChromeOverlay: UIView, UITabBarDelegate {
                 return button.hitTest(convert(point, to: button), with: event)
             }
         }
+        if !libraryChrome.isHidden {
+            let local = convert(point, to: libraryChrome)
+            if libraryChrome.point(inside: local, with: event) {
+                return libraryChrome.hitTest(local, with: event)
+            }
+        }
         guard !bar.isHidden, bar.frame.contains(point) else { return nil }
         return bar.hitTest(convert(point, to: bar), with: event)
     }
@@ -275,7 +305,7 @@ private final class NovaChromeOverlay: UIView, UITabBarDelegate {
     func apply(
         _ state: [String: Any],
         onSelect: @escaping (String, Int) -> Void,
-        onAction: @escaping (String, Int) -> Void
+        onAction: @escaping (String, Int, [String: Any]?) -> Void
     ) {
         guard let nextRevision = state["revision"] as? Int, nextRevision > revision,
               let selected = state["selectedId"] as? String,
@@ -297,6 +327,10 @@ private final class NovaChromeOverlay: UIView, UITabBarDelegate {
         self.onAction = onAction
         semanticContentAttribute = rtl ? .forceRightToLeft : .forceLeftToRight
         bar.semanticContentAttribute = semanticContentAttribute
+        libraryChrome.semanticContentAttribute = semanticContentAttribute
+        bar.tintColor = Self.novaRed
+        compactTabButton.tintColor = Self.novaRed
+        compactSearchButton.tintColor = .white
         searchButton.semanticContentAttribute = semanticContentAttribute
         partyJoinButton.semanticContentAttribute = semanticContentAttribute
         compactTabButton.semanticContentAttribute = semanticContentAttribute
@@ -322,6 +356,21 @@ private final class NovaChromeOverlay: UIView, UITabBarDelegate {
         bar.setItems(entries.map { $0.1 }, animated: false)
         bar.selectedItem = bar.items?[safe: ids.firstIndex(of: selected)]
         bar.isHidden = !visible || !active || minimized
+        if let library = state["library"] as? [String: Any],
+           selected == "library",
+           visible,
+           active {
+            libraryChrome.isHidden = false
+            libraryChrome.apply(
+                library,
+                revision: nextRevision,
+                rtl: rtl,
+                dark: dark,
+                onAction: onAction
+            )
+        } else {
+            libraryChrome.isHidden = true
+        }
         searchButton.isHidden = !visible || !active || !searchVisible
         searchButton.accessibilityLabel = searchLabel
         searchButton.overrideUserInterfaceStyle = dark ? .dark : .light
@@ -391,7 +440,7 @@ private final class NovaChromeOverlay: UIView, UITabBarDelegate {
                     image: UIImage(systemName: symbol),
                     attributes: enabled ? [] : [.disabled]
                 ) { [weak self] _ in
-                    self?.onAction?(id, nextRevision)
+                    self?.onAction?(id, nextRevision, nil)
                 }
             }
             detailMoreButton.menu = UIMenu(children: actions)
@@ -403,7 +452,7 @@ private final class NovaChromeOverlay: UIView, UITabBarDelegate {
     }
 
     @objc private func searchTapped() {
-        onAction?("search", revision)
+        onAction?("search", revision, nil)
     }
 
     @objc private func compactTabTapped() {
@@ -411,16 +460,16 @@ private final class NovaChromeOverlay: UIView, UITabBarDelegate {
     }
 
     @objc private func partyJoinTapped() {
-        onAction?("watchParty.join", revision)
+        onAction?("watchParty.join", revision, nil)
     }
 
     @objc private func detailBackTapped() {
-        onAction?("detail.back", revision)
+        onAction?("detail.back", revision, nil)
     }
 
     @objc private func detailShareTapped() {
         if detailShareButton.isEnabled {
-            onAction?("detail.share", revision)
+            onAction?("detail.share", revision, nil)
         }
     }
 
@@ -431,6 +480,323 @@ private final class NovaChromeOverlay: UIView, UITabBarDelegate {
         // while its asynchronous Kids gate or route decision runs.
         tabBar.selectedItem = tabBar.items?[safe: ids.firstIndex(of: confirmedId)]
         onIntent?(requested, revision)
+    }
+}
+
+/// Pinned UIKit chrome for Library. Its opaque backing surface keeps Flutter's
+/// scrolling posters below the safe-area header; interaction stays in these
+/// UIKit controls and all state changes are sent back to Flutter.
+private final class NovaLibraryChrome: UIView {
+    private static let novaRed = UIColor(red: 209.0 / 255.0, green: 59.0 / 255.0, blue: 71.0 / 255.0, alpha: 1)
+
+    private let backing = UIView()
+    private let titleLabel = UILabel()
+    private let headerRow = UIStackView()
+    private let downloadButton = UIButton(type: .system)
+    private let menuButton = UIButton(type: .system)
+    private let segmentScroll = UIScrollView()
+    private let segments = UISegmentedControl(items: [])
+    private let searchRow = UIStackView()
+    private let searchField = UISearchTextField(frame: .zero)
+    private let searchIcon = UIImageView(image: UIImage(systemName: "magnifyingglass"))
+    private let searchIconContainer = UIView(frame: CGRect(x: 0, y: 0, width: 36, height: 48))
+    private let sortButton = UIButton(type: .system)
+    private var revision = 0
+    private var onAction: ((String, Int, [String: Any]?) -> Void)?
+    private var segmentLabels: [String] = []
+    private var sortOptions: [[String: Any]] = []
+    private var sortValue = "recent"
+    private var watchPartyLabel: String?
+    private var openTorrentLabel = ""
+    private var menuLabel = ""
+    private var rtl = false
+    private var segmentHeightConstraint: NSLayoutConstraint!
+    private var searchHeightConstraint: NSLayoutConstraint!
+    private var backingBottomToSearch: NSLayoutConstraint!
+    private var backingBottomToSegments: NSLayoutConstraint!
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        isAccessibilityElement = false
+
+        backing.translatesAutoresizingMaskIntoConstraints = false
+        backing.backgroundColor = .systemBackground
+        addSubview(backing)
+
+        titleLabel.font = UIFont.preferredFont(forTextStyle: .title2)
+        titleLabel.adjustsFontForContentSizeCategory = true
+        titleLabel.adjustsFontSizeToFitWidth = true
+        titleLabel.minimumScaleFactor = 0.75
+        titleLabel.numberOfLines = 1
+        titleLabel.lineBreakMode = .byTruncatingTail
+        titleLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+        configureGlass(downloadButton, symbol: "arrow.down.to.line")
+        configureGlass(menuButton, symbol: "ellipsis")
+        configureGlass(sortButton, symbol: "line.3.horizontal.decrease")
+        downloadButton.accessibilityIdentifier = "library.downloads"
+        menuButton.accessibilityIdentifier = "library.menu"
+        sortButton.accessibilityIdentifier = "library.sort"
+        downloadButton.addTarget(self, action: #selector(downloadsTapped), for: .touchUpInside)
+        menuButton.showsMenuAsPrimaryAction = true
+        sortButton.showsMenuAsPrimaryAction = true
+
+        headerRow.axis = .horizontal
+        headerRow.alignment = .center
+        headerRow.distribution = .fill
+        headerRow.spacing = 8
+        headerRow.translatesAutoresizingMaskIntoConstraints = false
+        headerRow.addArrangedSubview(titleLabel)
+        headerRow.addArrangedSubview(downloadButton)
+        headerRow.addArrangedSubview(menuButton)
+
+        downloadButton.widthAnchor.constraint(equalToConstant: 44).isActive = true
+        downloadButton.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        menuButton.widthAnchor.constraint(equalToConstant: 44).isActive = true
+        menuButton.heightAnchor.constraint(equalToConstant: 44).isActive = true
+
+        segmentScroll.translatesAutoresizingMaskIntoConstraints = false
+        segmentScroll.showsHorizontalScrollIndicator = false
+        segmentScroll.alwaysBounceHorizontal = true
+        segmentScroll.contentInsetAdjustmentBehavior = .never
+        segmentScroll.addSubview(segments)
+        segments.translatesAutoresizingMaskIntoConstraints = false
+        segments.apportionsSegmentWidthsByContent = false
+        segments.addTarget(self, action: #selector(segmentChanged), for: .valueChanged)
+        segments.heightAnchor.constraint(equalTo: segmentScroll.frameLayoutGuide.heightAnchor).isActive = true
+        NSLayoutConstraint.activate([
+            segments.leadingAnchor.constraint(equalTo: segmentScroll.contentLayoutGuide.leadingAnchor),
+            segments.trailingAnchor.constraint(equalTo: segmentScroll.contentLayoutGuide.trailingAnchor),
+            segments.topAnchor.constraint(equalTo: segmentScroll.frameLayoutGuide.topAnchor),
+            segments.bottomAnchor.constraint(equalTo: segmentScroll.frameLayoutGuide.bottomAnchor)
+        ])
+
+        searchField.translatesAutoresizingMaskIntoConstraints = false
+        searchField.borderStyle = .none
+        searchField.backgroundColor = .secondarySystemBackground
+        searchField.layer.cornerRadius = 14
+        searchField.clipsToBounds = true
+        searchField.clearButtonMode = .whileEditing
+        searchField.adjustsFontForContentSizeCategory = true
+        searchField.accessibilityIdentifier = "library.search"
+        searchIcon.tintColor = .secondaryLabel
+        searchIcon.contentMode = .scaleAspectFit
+        searchIconContainer.addSubview(searchIcon)
+        searchIcon.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            searchIcon.centerXAnchor.constraint(equalTo: searchIconContainer.centerXAnchor),
+            searchIcon.centerYAnchor.constraint(equalTo: searchIconContainer.centerYAnchor),
+            searchIcon.widthAnchor.constraint(equalToConstant: 18),
+            searchIcon.heightAnchor.constraint(equalToConstant: 18)
+        ])
+        searchField.leftViewMode = .always
+        searchField.addTarget(self, action: #selector(searchChanged), for: .editingChanged)
+
+        searchRow.axis = .horizontal
+        searchRow.alignment = .center
+        searchRow.spacing = 8
+        searchRow.translatesAutoresizingMaskIntoConstraints = false
+        searchRow.addArrangedSubview(searchField)
+        searchRow.addArrangedSubview(sortButton)
+        sortButton.widthAnchor.constraint(equalToConstant: 48).isActive = true
+        sortButton.heightAnchor.constraint(equalToConstant: 48).isActive = true
+
+        addSubview(headerRow)
+        addSubview(segmentScroll)
+        addSubview(searchRow)
+        segmentHeightConstraint = segmentScroll.heightAnchor.constraint(equalToConstant: 44)
+        searchHeightConstraint = searchRow.heightAnchor.constraint(equalToConstant: 48)
+        backingBottomToSearch = backing.bottomAnchor.constraint(equalTo: searchRow.bottomAnchor, constant: 12)
+        backingBottomToSegments = backing.bottomAnchor.constraint(equalTo: segmentScroll.bottomAnchor, constant: 12)
+        NSLayoutConstraint.activate([
+            backing.topAnchor.constraint(equalTo: topAnchor),
+            backing.leadingAnchor.constraint(equalTo: leadingAnchor),
+            backing.trailingAnchor.constraint(equalTo: trailingAnchor),
+            backingBottomToSearch,
+            headerRow.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor, constant: 16),
+            headerRow.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor, constant: -16),
+            headerRow.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor, constant: 8),
+            headerRow.heightAnchor.constraint(equalToConstant: 44),
+            segmentScroll.leadingAnchor.constraint(equalTo: headerRow.leadingAnchor),
+            segmentScroll.trailingAnchor.constraint(equalTo: headerRow.trailingAnchor),
+            segmentScroll.topAnchor.constraint(equalTo: headerRow.bottomAnchor, constant: 8),
+            segmentHeightConstraint,
+            searchRow.leadingAnchor.constraint(equalTo: headerRow.leadingAnchor),
+            searchRow.trailingAnchor.constraint(equalTo: headerRow.trailingAnchor),
+            searchRow.topAnchor.constraint(equalTo: segmentScroll.bottomAnchor, constant: 8),
+            searchHeightConstraint,
+            searchField.heightAnchor.constraint(equalTo: searchRow.heightAnchor)
+        ])
+
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(contentSizeCategoryChanged),
+            name: UIContentSizeCategory.didChangeNotification,
+            object: nil
+        )
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    deinit { NotificationCenter.default.removeObserver(self) }
+
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        for control in [downloadButton, menuButton, segmentScroll, searchField, sortButton] {
+            let local = convert(point, to: control)
+            if control.bounds.contains(local) { return true }
+        }
+        return false
+    }
+
+    func apply(
+        _ state: [String: Any],
+        revision: Int,
+        rtl: Bool,
+        dark: Bool,
+        onAction: @escaping (String, Int, [String: Any]?) -> Void
+    ) {
+        guard let labels = state["segmentLabels"] as? [String],
+              labels.count == 3,
+              let selected = state["selectedSegment"] as? Int,
+              labels.indices.contains(selected),
+              let placeholder = state["searchPlaceholder"] as? String,
+              let query = state["searchQuery"] as? String,
+              let sortLabel = state["sortLabel"] as? String,
+              let sortValue = state["sortValue"] as? String,
+              let sortOptions = state["sortOptions"] as? [[String: Any]],
+              let downloadLabel = state["downloadLabel"] as? String,
+              let menuLabel = state["menuLabel"] as? String,
+              let openTorrentLabel = state["openTorrentLabel"] as? String,
+              let watchPartyVisible = state["watchPartyVisible"] as? Bool else { return }
+
+        self.revision = revision
+        self.onAction = onAction
+        self.segmentLabels = labels
+        self.sortOptions = sortOptions
+        self.sortValue = sortValue
+        self.menuLabel = menuLabel
+        self.openTorrentLabel = openTorrentLabel
+        self.watchPartyLabel = watchPartyVisible ? state["watchPartyLabel"] as? String : nil
+        self.rtl = rtl
+
+        semanticContentAttribute = rtl ? .forceRightToLeft : .forceLeftToRight
+        overrideUserInterfaceStyle = dark ? .dark : .light
+        segments.semanticContentAttribute = semanticContentAttribute
+        segmentScroll.semanticContentAttribute = semanticContentAttribute
+        headerRow.semanticContentAttribute = semanticContentAttribute
+        searchRow.semanticContentAttribute = semanticContentAttribute
+        searchField.semanticContentAttribute = semanticContentAttribute
+        searchField.leftView = rtl ? nil : searchIconContainer
+        searchField.rightView = rtl ? searchIconContainer : nil
+        searchField.rightViewMode = rtl ? .always : .never
+        titleLabel.text = state["title"] as? String ?? ""
+        titleLabel.accessibilityLabel = titleLabel.text
+        downloadButton.accessibilityLabel = downloadLabel
+        menuButton.accessibilityLabel = menuLabel
+        sortButton.accessibilityLabel = sortLabel
+        searchField.placeholder = placeholder
+        searchField.accessibilityLabel = placeholder
+        if searchField.text != query { searchField.text = query }
+        let showSearch = selected != 2
+        searchRow.isHidden = !showSearch
+        backingBottomToSearch.isActive = showSearch
+        backingBottomToSegments.isActive = !showSearch
+
+        if labels != segmentsTitles {
+            segments.removeAllSegments()
+            for (index, label) in labels.enumerated() {
+                segments.insertSegment(withTitle: label, at: index, animated: false)
+            }
+        }
+        segments.selectedSegmentIndex = selected
+        segments.selectedSegmentTintColor = Self.novaRed
+        updateSegmentWidths()
+
+        let sortActions = sortOptions.compactMap { option -> UIAction? in
+            guard let id = option["id"] as? String,
+                  let label = option["label"] as? String else { return nil }
+            return UIAction(
+                title: label,
+                image: id == sortValue ? UIImage(systemName: "checkmark") : nil
+            ) { [weak self] _ in
+                self?.onAction?("library.sort", self?.revision ?? revision, ["value": id])
+            }
+        }
+        sortButton.menu = UIMenu(children: sortActions)
+
+        var menuActions: [UIAction] = []
+        if let watchPartyLabel = self.watchPartyLabel {
+            menuActions.append(UIAction(
+                title: watchPartyLabel,
+                image: UIImage(systemName: "person.2")
+            ) { [weak self] _ in
+                self?.onAction?("library.watchParty", self?.revision ?? revision, nil)
+            })
+        }
+        menuActions.append(UIAction(
+            title: openTorrentLabel,
+            image: UIImage(systemName: "magnet")
+        ) { [weak self] _ in
+            self?.onAction?("library.openTorrent", self?.revision ?? revision, nil)
+        })
+        menuButton.menu = UIMenu(children: menuActions)
+        setNeedsLayout()
+    }
+
+    private var segmentsTitles: [String] {
+        (0..<segments.numberOfSegments).map { segments.titleForSegment(at: $0) ?? "" }
+    }
+
+    private func updateSegmentWidths() {
+        let baseFont = UIFont.systemFont(ofSize: 13, weight: .semibold)
+        let font = UIFontMetrics(forTextStyle: .footnote).scaledFont(
+            for: baseFont,
+            compatibleWith: traitCollection
+        )
+        segments.setTitleTextAttributes(
+            [.font: font, .foregroundColor: UIColor.label],
+            for: .normal
+        )
+        segments.setTitleTextAttributes(
+            [.font: font, .foregroundColor: UIColor.white],
+            for: .selected
+        )
+        segmentHeightConstraint.constant = max(44, ceil(font.lineHeight + 16))
+        let searchFont = UIFontMetrics(forTextStyle: .body).scaledFont(
+            for: UIFont.systemFont(ofSize: 17),
+            compatibleWith: traitCollection
+        )
+        searchField.font = searchFont
+        searchHeightConstraint.constant = max(48, ceil(searchFont.lineHeight + 16))
+        for (index, title) in segmentLabels.enumerated() where index < segments.numberOfSegments {
+            let textWidth = (title as NSString).size(withAttributes: [.font: font]).width
+            segments.setWidth(ceil(textWidth + 30), forSegmentAt: index)
+        }
+    }
+
+    @objc private func contentSizeCategoryChanged() { updateSegmentWidths() }
+
+    @objc private func segmentChanged() {
+        onAction?("library.segment", revision, ["index": segments.selectedSegmentIndex])
+    }
+
+    @objc private func searchChanged() {
+        onAction?("library.query", revision, ["query": searchField.text ?? ""])
+    }
+
+    @objc private func downloadsTapped() {
+        onAction?("library.downloads", revision, nil)
+    }
+
+    private func configureGlass(_ button: UIButton, symbol: String) {
+        if #available(iOS 26.0, *) {
+            var configuration = UIButton.Configuration.glass()
+            configuration.image = UIImage(systemName: symbol)
+            button.configuration = configuration
+        }
+        button.tintColor = Self.novaRed
     }
 }
 

@@ -111,6 +111,74 @@ class IosDetailChrome {
       };
 }
 
+/// Library-only controls rendered in the iOS 26 scene overlay. Flutter keeps
+/// ownership of the selected view, query, sort setting, and destinations.
+class IosLibraryChrome {
+  const IosLibraryChrome({
+    required this.title,
+    required this.segmentLabels,
+    required this.selectedSegment,
+    required this.searchPlaceholder,
+    required this.searchQuery,
+    required this.sortLabel,
+    required this.sortValue,
+    required this.sortOptions,
+    required this.downloadLabel,
+    required this.menuLabel,
+    required this.openTorrentLabel,
+    this.watchPartyLabel,
+    required this.watchPartyVisible,
+  });
+
+  final String title;
+  final List<String> segmentLabels;
+  final int selectedSegment;
+  final String searchPlaceholder;
+  final String searchQuery;
+  final String sortLabel;
+  final String sortValue;
+  final List<IosLibrarySortOption> sortOptions;
+  final String downloadLabel;
+  final String menuLabel;
+  final String openTorrentLabel;
+  final String? watchPartyLabel;
+  final bool watchPartyVisible;
+
+  Map<String, Object?> toMap() => {
+        'title': title,
+        'segmentLabels': segmentLabels,
+        'selectedSegment': selectedSegment,
+        'searchPlaceholder': searchPlaceholder,
+        'searchQuery': searchQuery,
+        'sortLabel': sortLabel,
+        'sortValue': sortValue,
+        'sortOptions': sortOptions.map((option) => option.toMap()).toList(),
+        'downloadLabel': downloadLabel,
+        'menuLabel': menuLabel,
+        'openTorrentLabel': openTorrentLabel,
+        'watchPartyLabel': watchPartyLabel,
+        'watchPartyVisible': watchPartyVisible,
+      };
+
+  Set<String> get actionIds => {
+        'library.segment',
+        'library.query',
+        'library.sort',
+        'library.downloads',
+        'library.openTorrent',
+        if (watchPartyVisible) 'library.watchParty',
+      };
+}
+
+class IosLibrarySortOption {
+  const IosLibrarySortOption({required this.id, required this.label});
+
+  final String id;
+  final String label;
+
+  Map<String, Object> toMap() => {'id': id, 'label': label};
+}
+
 class IosChromePresentation {
   const IosChromePresentation({
     required this.revision,
@@ -129,6 +197,7 @@ class IosChromePresentation {
     this.partyJoinVisible = false,
     this.partyJoinLabel = '',
     this.detail,
+    this.library,
   });
 
   final int revision;
@@ -147,6 +216,7 @@ class IosChromePresentation {
   final bool partyJoinVisible;
   final String partyJoinLabel;
   final IosDetailChrome? detail;
+  final IosLibraryChrome? library;
 
   Map<String, Object?> toMap() => {
         'revision': revision,
@@ -165,6 +235,7 @@ class IosChromePresentation {
         'partyJoinVisible': partyJoinVisible,
         'partyJoinLabel': partyJoinLabel,
         'detail': detail?.toMap(),
+        'library': library?.toMap(),
       };
 }
 
@@ -185,9 +256,11 @@ class IosChromeBridge {
   bool _searchVisible = false;
   bool _partyJoinVisible = false;
   Set<String> _detailActions = const {};
+  Set<String> _libraryActions = const {};
   IosChromeCapabilities? _capabilities;
   void Function(String id, int revision)? onSelectIntent;
-  void Function(String id, int revision)? onActionIntent;
+  void Function(String id, int revision, Map<Object?, Object?>? payload)?
+      onActionIntent;
 
   Future<IosChromeCapabilities> capabilities() async {
     if (!_isIOS || _disposed) return IosChromeCapabilities.unsupported;
@@ -234,6 +307,11 @@ class IosChromeBridge {
       _detailActions = state.active && state.detail != null
           ? state.detail!.enabledActions
           : const {};
+      final libraryVisible = state.visible &&
+          state.active &&
+          state.selectedId == 'library' &&
+          state.library != null;
+      _libraryActions = libraryVisible ? state.library!.actionIds : const {};
       await _channel.invokeMethod<void>('setPresentation', state.toMap());
       return true;
     } on MissingPluginException {
@@ -252,6 +330,7 @@ class IosChromeBridge {
     _searchVisible = false;
     _partyJoinVisible = false;
     _detailActions = const {};
+    _libraryActions = const {};
   }
 
   void listenForIntents() {
@@ -266,6 +345,7 @@ class IosChromeBridge {
       if (args is! Map) return;
       final id = args['id'];
       final revision = args['revision'];
+      final rawPayload = args['payload'];
       if (id is String && revision is int && revision == _latestRevision) {
         if (call.method == 'selectIntent' &&
             _tabsVisible &&
@@ -274,14 +354,32 @@ class IosChromeBridge {
         } else if (call.method == 'actionIntent' &&
             id == 'search' &&
             _searchVisible) {
-          onActionIntent?.call(id, revision);
+          onActionIntent?.call(id, revision, null);
         } else if (call.method == 'actionIntent' &&
             id == 'watchParty.join' &&
             _partyJoinVisible) {
-          onActionIntent?.call(id, revision);
+          onActionIntent?.call(id, revision, null);
         } else if (call.method == 'actionIntent' &&
             _detailActions.contains(id)) {
-          onActionIntent?.call(id, revision);
+          onActionIntent?.call(id, revision, null);
+        } else if (call.method == 'actionIntent' &&
+            _libraryActions.contains(id)) {
+          final payload =
+              rawPayload is Map ? Map<Object?, Object?>.from(rawPayload) : null;
+          final valid = switch (id) {
+            'library.segment' => payload?['index'] is int &&
+                (payload!['index'] as int) >= 0 &&
+                (payload['index'] as int) < 3,
+            'library.query' => payload?['query'] is String,
+            'library.sort' =>
+              const {'recent', 'title', 'year'}.contains(payload?['value']),
+            'library.downloads' ||
+            'library.openTorrent' ||
+            'library.watchParty' =>
+              payload == null,
+            _ => false,
+          };
+          if (valid) onActionIntent?.call(id, revision, payload);
         }
       }
     });
@@ -292,6 +390,7 @@ class IosChromeBridge {
     _disposed = true;
     onSelectIntent = null;
     onActionIntent = null;
+    _libraryActions = const {};
     if (!_isIOS) return;
     _channel.setMethodCallHandler(null);
     try {
